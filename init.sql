@@ -1,4 +1,8 @@
-CREATE DATABASE IF NOT EXISTS gisp_db;
+SET NAMES utf8mb4;
+
+CREATE DATABASE IF NOT EXISTS gisp_db 
+    CHARACTER SET utf8mb4 
+    COLLATE utf8mb4_unicode_ci;
 USE gisp_db;
 
 CREATE TABLE IF NOT EXISTS measures (
@@ -13,7 +17,7 @@ CREATE TABLE IF NOT EXISTS measures (
     url VARCHAR(500),
     scraped_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-);
+)CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS documents (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -25,7 +29,7 @@ CREATE TABLE IF NOT EXISTS documents (
     download_error TEXT,
     downloaded_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (measure_id) REFERENCES measures(measure_id) ON DELETE CASCADE
-);
+)CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS document_contents (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -33,7 +37,7 @@ CREATE TABLE IF NOT EXISTS document_contents (
     content_text LONGTEXT,
     extracted_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE CASCADE
-);
+)CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS comparison_results (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -43,7 +47,7 @@ CREATE TABLE IF NOT EXISTS comparison_results (
     discrepancies_json JSON,
     summary TEXT,
     FOREIGN KEY (measure_id) REFERENCES measures(measure_id) ON DELETE CASCADE
-);
+)CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS measure_errors (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -52,7 +56,7 @@ CREATE TABLE IF NOT EXISTS measure_errors (
     error_text TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (measure_id) REFERENCES measures(measure_id) ON DELETE CASCADE
-);
+)CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS reports (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -60,4 +64,4 @@ CREATE TABLE IF NOT EXISTS reports (
     generated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     content JSON,
     file_path VARCHAR(500)
-);
+)CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;

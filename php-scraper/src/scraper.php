@@ -30,9 +30,9 @@ function getMeasureList($client, $config, $page) {
     $url = $config['navigator_url'] . "&page={$page}&per-page={$config['items_per_page']}";   // ИЗМЕНЕНО: используем NAVIGATOR_URL
     logMsg("Загрузка страницы {$page}");
     $html = fetchHtml($url, false);
-    if (!$html || !strpos($html, 'measure-item')) {
+    if (!$html || !strpos($html, 'catalog__list')) {
         logMsg("Пробуем Selenium...");
-        $html = fetchHtml($url, true, '.measure-item');
+        $html = fetchHtml($url, true, 'ul.catalog__list');
     }
     return $html ? parseMeasureList($html, $config['base_url']) : ['count' => 0, 'items' => []];
 }

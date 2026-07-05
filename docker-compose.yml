@@ -1,6 +1,7 @@
 services:
   mysql:
     image: mysql:8.0
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
     container_name: gisp_mysql
     restart: unless-stopped
     environment:
@@ -11,7 +12,7 @@ services:
     ports:
       - "3306:3306"
     volumes:
-      - ./mysql/data:/var/lib/mysql
+      - mysql_data:/var/lib/mysql
       - ./init.sql:/docker-entrypoint-initdb.d/init.sql
     networks:
       - gisp_network
@@ -80,3 +81,5 @@ services:
 networks:
   gisp_network:
     driver: bridge
+volumes:
+  mysql_data:

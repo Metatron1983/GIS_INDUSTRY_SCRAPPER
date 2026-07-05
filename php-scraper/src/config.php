@@ -11,9 +11,9 @@ return [
     'reports_path' => '/var/www/storage/reports',
     'db' => [
         'host' => getenv('DB_HOST') ?: 'mysql',
-        'name' => getenv('DB_NAME') ?: 'gisp_db',
-        'user' => getenv('DB_USER') ?: 'gisp_user',
-        'pass' => getenv('DB_PASS') ?: 'gisp_pass123',
+        'name' => getenv('DB_NAME'),
+        'user' => getenv('DB_USER'),
+        'pass' => getenv('DB_PASS'),
     ],
     'yandex' => [
         'api_key' => getenv('YANDEX_API_KEY'),

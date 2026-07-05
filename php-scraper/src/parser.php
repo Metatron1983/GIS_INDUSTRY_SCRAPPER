@@ -34,9 +34,7 @@ function parseMeasureDetailWithSelenium($driver, $measureId, $baseUrl) {
     $baseMeasureUrl = "{$baseUrl}/nmp/measure/{$measureId}";
     
     $driver->get($baseMeasureUrl);
-    $driver->wait(10)->until(
-        WebDriverExpectedCondition::presenceOfElementLocated(WebDriverBy::cssSelector('.measure-content, .nmp-measure'))
-    );
+    $driver->wait(10)->until(WebDriverExpectedCondition::presenceOfElementLocated(WebDriverBy::cssSelector('main.main')));
     
     $data = [
         'purpose' => '',
@@ -47,38 +45,49 @@ function parseMeasureDetailWithSelenium($driver, $measureId, $baseUrl) {
         'npa_section_exists' => false,
     ];
     
-    // Назначение (ДОБАВЛЕН более точный селектор)
+        // Назначение — исправленный селектор (XPath) с явным ожиданием
     try {
-        $purposeEl = $driver->findElement(WebDriverBy::cssSelector('.purpose-block, .measure-purpose, h2:contains("Назначение") + div'));
+        $driver->wait(10)->until(
+            WebDriverExpectedCondition::presenceOfElementLocated(
+                WebDriverBy::xpath("//h2[contains(text(),'Назначение')]/following-sibling::div[1]")
+            )
+        );
+        $purposeEl = $driver->findElement(
+            WebDriverBy::xpath("//h2[contains(text(),'Назначение')]/following-sibling::div[1]")
+        );
         $data['purpose'] = $purposeEl->getText();
     } catch (Exception $e) {}
     
     // Требования (отдельный URL) - ДОБАВЛЕНО
     try {
         $driver->get("{$baseUrl}/nmp/measure/{$measureId}/requirement");
-        $driver->wait(5)->until(WebDriverExpectedCondition::presenceOfElementLocated(WebDriverBy::cssSelector('.requirement-content, .tab-content')));
-        $data['requirements'] = $driver->findElement(WebDriverBy::cssSelector('.requirement-content, .tab-content'))->getText();
+        $driver->wait(10)->until(WebDriverExpectedCondition::presenceOfElementLocated(WebDriverBy::cssSelector('div.info__wrapper')));
+        $data['requirements'] = $driver->findElement(WebDriverBy::cssSelector('div.info__wrapper'))->getText();
     } catch (Exception $e) {}
     
     // Порядок получения (отдельный URL) - ДОБАВЛЕНО
     try {
         $driver->get("{$baseUrl}/nmp/measure/{$measureId}/stage");
-        $driver->wait(5)->until(WebDriverExpectedCondition::presenceOfElementLocated(WebDriverBy::cssSelector('.stage-content, .tab-content')));
-        $data['procedure_steps'] = $driver->findElement(WebDriverBy::cssSelector('.stage-content, .tab-content'))->getText();
+        $driver->wait(10)->until(WebDriverExpectedCondition::presenceOfElementLocated(WebDriverBy::cssSelector('ul.info__list-stages')));
+        $data['procedure_steps'] = $driver->findElement(WebDriverBy::cssSelector('ul.info__list-stages'))->getText();
     } catch (Exception $e) {}
     
     // Необходимые документы (отдельный URL) - ДОБАВЛЕНО
     try {
         $driver->get("{$baseUrl}/nmp/measure/{$measureId}/document");
-        $driver->wait(5)->until(WebDriverExpectedCondition::presenceOfElementLocated(WebDriverBy::cssSelector('.document-content, .tab-content')));
-        $data['required_docs'] = $driver->findElement(WebDriverBy::cssSelector('.document-content, .tab-content'))->getText();
+        $driver->wait(10)->until(WebDriverExpectedCondition::presenceOfElementLocated(WebDriverBy::cssSelector('ul.info__list-docs')));
+        $data['required_docs'] = $driver->findElement(WebDriverBy::cssSelector('ul.info__list-docs'))->getText();
     } catch (Exception $e) {}
     
     // Возврат на основную страницу для НПА
     $driver->get($baseMeasureUrl);
-    $driver->wait(10)->until(WebDriverExpectedCondition::presenceOfElementLocated(WebDriverBy::cssSelector('.measure-content, .nmp-measure')));
+    $driver->wait(10)->until(WebDriverExpectedCondition::presenceOfElementLocated(WebDriverBy::cssSelector('main.main')));
     try {
-        $npaSection = $driver->findElement(WebDriverBy::cssSelector('.npa-section, .documents-section, h2:contains("НПА")'));
+         // Явно ждём появления блока НПА
+        $driver->wait(10)->until(
+            WebDriverExpectedCondition::presenceOfElementLocated(WebDriverBy::cssSelector('div.feedback__acts'))
+        );
+        $npaSection = $driver->findElement(WebDriverBy::cssSelector('div.feedback__acts'));
         $data['npa_section_exists'] = true;
         $links = $npaSection->findElements(WebDriverBy::cssSelector('a[href]'));
         foreach ($links as $link) {
