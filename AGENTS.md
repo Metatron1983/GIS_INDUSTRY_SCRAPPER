@@ -111,7 +111,11 @@ docker exec -it gisp_mysql mysql -ugisp_user -pgisp_pass123 gisp_db --default-ch
 - Развёртывание и перенос в Harness — `СОСТОЯНИЕ_ПЕРЕНОСА.md`.
 - Состояние проекта — `06_СОСТОЯНИЕ`, задачи — `07_ТУДУ`, ближайшее — `08_БЛИЖАЙШИЕ_ЗАДАЧИ`.
 - После задачи обновлять затронутые части точечно, не переписывать целиком.
-- Git: ветка `main`, 19 файлов под контролем, `DS_src` в `.gitignore` — документации в GitHub нет.
+- Git: ветка `main`, remote `origin` — GitHub `Metatron1983/GIS_INDUSTRY_SCRAPPER`.
+  В коммите `0e24ce0` код, `AGENTS.md` и все 15 документов `переходный файл`.
+  В `.gitignore`: `php-scraper/vendor/`, `php-scraper/storage/`, `n8n/`, `mysql/`,
+  Word-архивы (`*.docx`) и служебные `DS_src/*.txt`.
+  **`git add -A` запрещён** — только явный список путей.
 
 ## 8. Открытые вопросы
 
