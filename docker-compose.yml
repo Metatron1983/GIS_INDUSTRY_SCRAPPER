@@ -24,39 +24,146 @@ services:
     container_name: gisp_php
     restart: unless-stopped
     volumes:
-      - ./php-scraper/src:/var/www/html/src   # ИЗМЕНЕНО: теперь монтируем в подпапку src, чтобы не затирать vendor
+      - ./php-scraper/src:/var/www/html/src   
       - ./php-scraper/storage:/var/www/storage
+      - ./php-scraper/bin:/var/www/html/bin
+      - ./php-scraper/config:/var/www/html/config
+      - ./php-scraper/tests:/var/www/html/tests
+      - ..:/workspaces
     environment:
-      - DB_HOST=mysql
-      - DB_NAME=${MYSQL_DATABASE}
-      - DB_USER=${MYSQL_USER}
-      - DB_PASS=${MYSQL_PASSWORD}
-      - YANDEX_API_KEY=${YANDEX_API_KEY}
-      - YANDEX_FOLDER_ID=${YANDEX_FOLDER_ID}
-      - YANDEX_MODEL=${YANDEX_MODEL}
-      - NAVIGATOR_URL=${NAVIGATOR_URL}        # ДОБАВЛЕНО: для фильтра региональных мер
-      - REQUEST_DELAY=${REQUEST_DELAY}        # ДОБАВЛЕНО: задержка между запросами
-      - TEST_LIMIT=${TEST_LIMIT}              # ДОБАВЛЕНО: лимит тестовых мер
-      - BASE_URL=${BASE_URL}                  # ДОБАВЛЕНО: базовый URL сайта
+      # ===== БАЗА ДАННЫХ =====
+      - DB_HOST=mysql                                # Хост MySQL (имя контейнера)
+      - DB_NAME=${MYSQL_DATABASE}                    # Имя базы данных
+      - DB_USER=${MYSQL_USER}                        # Пользователь БД
+      - DB_PASS=${MYSQL_PASSWORD}                    # Пароль БД
+
+      # ===== YANDEX GPT =====
+      - YANDEX_API_KEY=${YANDEX_API_KEY}             # API-ключ YandexGPT
+      - YANDEX_FOLDER_ID=${YANDEX_FOLDER_ID}         # ID каталога в Yandex Cloud
+      - YANDEX_MODEL=${YANDEX_MODEL}                 # Модель YandexGPT (lite/pro)
+
+      # ===== НАВИГАЦИЯ =====
+      - NAVIGATOR_URL=${NAVIGATOR_URL}               # URL списка мер с фильтром
+      - BASE_URL=${BASE_URL}                         # Базовый URL сайта
+
+      # ===== РЕЖИМЫ РАБОТЫ =====
+      - MODE=${MODE}                                 # prod / test / repair
+      - CLEAN_START=${CLEAN_START}                   # Очистка перед запуском (true/false)
+      - TEST_LIMIT=${TEST_LIMIT}                     # Лимит мер для тестового режима
+      - TEST_MEASURE_IDS=${TEST_MEASURE_IDS}         # Список ID через запятую
+
+      # ===== ЗАДЕРЖКИ (антипарсер) =====
+      - REQUEST_DELAY=${REQUEST_DELAY}               # Базовая задержка (сек)
+      - REQUEST_DELAY_MIN=${REQUEST_DELAY_MIN}       # Мин. случайная задержка
+      - REQUEST_DELAY_MAX=${REQUEST_DELAY_MAX}       # Макс. случайная задержка
+
+      # ===== SELENIUM (основные) =====
+      - SELENIUM_HOST=${SELENIUM_HOST}               # Адрес Selenium-хаба
+
+      # ----- Браузер и ротация -----
+      - SELENIUM_BROWSER=${SELENIUM_BROWSER}         # Базовый браузер (chrome/firefox/edge)
+      - SELENIUM_BROWSER_ROTATION=${SELENIUM_BROWSER_ROTATION}   # Вкл/выкл ротацию браузеров
+      - SELENIUM_BROWSER_LIST=${SELENIUM_BROWSER_LIST}           # Список браузеров для ротации
+
+      # ----- Размер окна -----
+      - SELENIUM_WINDOW_SIZE=${SELENIUM_WINDOW_SIZE}           # Базовый размер окна
+      - SELENIUM_WINDOW_SIZE_ROTATION=${SELENIUM_WINDOW_SIZE_ROTATION} # Ротация размера
+      - SELENIUM_WINDOW_SIZE_LIST=${SELENIUM_WINDOW_SIZE_LIST}       # Список размеров
+
+      # ----- Язык -----
+      - SELENIUM_LANGUAGE=${SELENIUM_LANGUAGE}                 # Базовый язык
+      - SELENIUM_LANGUAGE_ROTATION=${SELENIUM_LANGUAGE_ROTATION}     # Ротация языка
+      - SELENIUM_LANGUAGE_LIST=${SELENIUM_LANGUAGE_LIST}             # Список языков
+
+      # ----- Стратегия загрузки -----
+      - SELENIUM_PAGE_LOAD_STRATEGY=${SELENIUM_PAGE_LOAD_STRATEGY}         # Стратегия (normal/eager/none)
+      - SELENIUM_PAGE_LOAD_STRATEGY_ROTATION=${SELENIUM_PAGE_LOAD_STRATEGY_ROTATION} # Ротация стратегии
+      - SELENIUM_PAGE_LOAD_STRATEGY_LIST=${SELENIUM_PAGE_LOAD_STRATEGY_LIST}     # Список стратегий
+
+      # ----- Дополнительные опции -----
+      - SELENIUM_OPTIONS=${SELENIUM_OPTIONS}               # Доп. аргументы (--no-sandbox и т.д.)
+      - SELENIUM_HEADLESS=${SELENIUM_HEADLESS}             # Headless-режим (true/false)
+      - SELENIUM_RETRIES=${SELENIUM_RETRIES}               # Кол-во повторных попыток
+      - SELENIUM_WAIT_TIMEOUT=${SELENIUM_WAIT_TIMEOUT}     # Таймаут ожидания элементов (сек)
+      - SELENIUM_ACCEPT_INSECURE_CERTS=${SELENIUM_ACCEPT_INSECURE_CERTS} # Принимать невалидные SSL
+
+      # ===== HTTP-КЛИЕНТ =====
+      - HTTP_TIMEOUT=${HTTP_TIMEOUT}                     # Таймаут HTTP-запросов (сек)
+      - USER_AGENTS=${USER_AGENTS}                       # Список User-Agent (разделитель |)
+
+      # ===== ПРОЧИЕ НАСТРОЙКИ =====
+      - FOLDER_PERMISSIONS=${FOLDER_PERMISSIONS}         # Права на папки (0755 и т.д.)
+      - ITEMS_PER_PAGE=${ITEMS_PER_PAGE}                 # Количество мер на странице
+      - MAX_RETRIES=${MAX_RETRIES}                       # Повторные попытки HTTP-запросов
+      - SHUFFLE_MEASURES=${SHUFFLE_MEASURES}             # Перемешивать список мер (true/false)
     depends_on:
       - mysql
-      - selenium
+      - selenium-hub
     networks:
       - gisp_network
     command: php -S 0.0.0.0:8000 -t /var/www/html
 
-  selenium:
-    image: selenium/standalone-chrome:latest
-    container_name: gisp_selenium
+  selenium-hub:
+    image: selenium/hub:latest
+    container_name: gisp_selenium_hub
     restart: unless-stopped
     ports:
       - "4444:4444"
-      - "7900:7900"
-    shm_size: 2gb
     networks:
       - gisp_network
     environment:
+    - SE_EVENT_BUS_HOST=selenium-hub
+    - SE_EVENT_BUS_PUBLISH_PORT=4442
+    - SE_EVENT_BUS_SUBSCRIBE_PORT=4443
+    - SE_SESSION_TIMEOUT=900
+
+  selenium-chrome:
+    image: selenium/node-chrome:latest
+    container_name: gisp_selenium_chrome
+    restart: unless-stopped
+    depends_on:
+      - selenium-hub
+    environment:
+      - SE_EVENT_BUS_HOST=selenium-hub
+      - SE_EVENT_BUS_PUBLISH_PORT=4442
+      - SE_EVENT_BUS_SUBSCRIBE_PORT=4443
       - SE_NODE_MAX_SESSIONS=5
+      - SE_NODE_SESSION_TIMEOUT=900
+    shm_size: 2gb
+    networks:
+      - gisp_network
+
+  selenium-firefox:
+    image: selenium/node-firefox:latest
+    container_name: gisp_selenium_firefox
+    restart: unless-stopped
+    depends_on:
+      - selenium-hub
+    environment:
+      - SE_EVENT_BUS_HOST=selenium-hub
+      - SE_EVENT_BUS_PUBLISH_PORT=4442
+      - SE_EVENT_BUS_SUBSCRIBE_PORT=4443
+      - SE_NODE_MAX_SESSIONS=5
+      - SE_NODE_SESSION_TIMEOUT=900
+    shm_size: 2gb
+    networks:
+      - gisp_network
+
+  selenium-edge:
+    image: selenium/node-edge:latest
+    container_name: gisp_selenium_edge
+    restart: unless-stopped
+    depends_on:
+      - selenium-hub
+    environment:
+      - SE_EVENT_BUS_HOST=selenium-hub
+      - SE_EVENT_BUS_PUBLISH_PORT=4442
+      - SE_EVENT_BUS_SUBSCRIBE_PORT=4443
+      - SE_NODE_MAX_SESSIONS=5
+      - SE_NODE_SESSION_TIMEOUT=900
+    shm_size: 2gb
+    networks:
+      - gisp_network
 
   n8n:
     image: n8nio/n8n:latest

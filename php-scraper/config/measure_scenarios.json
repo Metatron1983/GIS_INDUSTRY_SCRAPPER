@@ -1,0 +1,305 @@
+{
+    "_comment": "=== Меры, по которым не назначены автоматически сценарии проверки актуальности редакций документов  ===",
+    "_note": "Все даты указываются в формате дд.мм.гггг.",
+    "_scenarios_description": {
+        "legal_act_online_update": "Ссылка на НПА в правовой справочной системе (Консультант, Гарант, Кодекс, ПравоГов). В params допустимо необязательное поле document_url — прямая ссылка на актуальную редакцию. Если document_url задан и непустой — используется для загрузки страницы и определения правовой системы через LegalSystemDetector, иначе используется GISP_url. GISP_url служит для сопоставления с карточкой ГИСП. Параметр official_url в текущей реализации не используется.",
+        "legal_act_offline_update_GISP": "НПА размещен в хранилище ГИСП, актуальность не известна. Файл скачивается однократно в модуле scrapers/gisp, дата сохраняется в documents.extracted_date. В params обязательна прямая ссылка на документ в правовой системе (document_url) — по ней определяется правовая система через LegalSystemDetector и с неё получается дата актуальной редакции. Параметр official_url в текущей реализации не используется. Документ из правовой системы не скачивается — с него получается только дата актуальной редакции.",
+        "legal_act_offline_update_Link": "Ссылка на страницу внешнего сайта (не правовая система), на которой размещён целевой документ. На странице может быть одна или несколько редакций, актуальность неизвестна — устанавливается сравнением с правовой системой. В params обязательна прямая ссылка на актуальную редакцию в правовой системе (document_url) — по ней определяется система через LegalSystemDetector и получается дата эталонной редакции. Необязательный target_url — полный путь до страницы с документом, если отличается от GISP_url. Необязательный target_words — ключевая фраза для поиска файлов на странице, или FALSE для поиска по названию документа из ГИСП. Программа собирает ссылки на файлы, фильтрует, скачивает во временную папку, извлекает даты, выбирает редакцию с максимальной датой, сохраняет файл в documents, затем получает дату из правовой системы по document_url и сравнивает. Совпали — «актуален». Не совпали — «не актуален», обе даты в comment.",
+        "legal_act_offline_update_Link_DOC": "Сылка на НПА на внешнем сайте (не справочная система), актуальность не известна",
+        "FRP_online_update": "Ссылка на документ ФРП на сайте ФРП",
+        "FRP_offline_update_GISP": "Документ ФРП размещен в хранилище ГИСП, актуальность не известна",
+        "FRP_offline_update_Link": "Ссылка на внешний сайт, на котором размещена редакция документа ФРП, актуальность неизвестна",
+        "FRP_offline_update_Link_DOC": "Сылка на документ ФРП на внешнем сайте, актуальность не известна",
+        "other_act_offline_update_GISP": "Документ размещен в хранилище ГИСП, актуальность не известна",
+        "other_act_offline_update_Link": "Ссылка на внешний сайт, на котором размещена актуальная редакция документа или информация о мере поддержке",
+        "other_act_offline_update_Link_DOC": "Сылка на документ на внешнем сайте, актуальность не известна",
+        "untraceable_DOC": "Сылка сайт или на документ который не требует отслеживания"
+    },
+    "_legal_official_url": [
+        "https://www.consultant.ru",
+        "https://base.garant.ru",
+        "https://docs.cntd.ru",
+        "http://pravo.gov.ru"
+    ],
+    "_scenarios_example": [
+        {
+            "region_name": "Пример региона (скопируйте этот блок и вставьте в раздел regions)",
+            "measures": [
+                {
+                    "measure_id": "00000000000000000000001 - укажите id меры ГИСП",
+                    "documents": [
+                        {
+                            "GISP_url": "https://docs.cntd.ru/document/603609814 - укажите ссылку на документ в ГИСП в секции НПА и другие документы",
+                            "scenario": "legal_act_online_update - укажите сценарий",
+                            "params": {
+                                "official_url": "_legal_official_url - в текущей реализации не используется, оставлено для будущих сценариев",
+                                "document_url": "укажите прямую ссылку на актуальную редакцию в правовой системе, если GISP_url ведёт на карточку, а не на редакцию. Если поле не задано — используется GISP_url"
+                            }
+                        },
+                        {
+                            "GISP_url": "https://gisp.gov.ru/nmp/upload/docs/0a55539528b540c48b3e8eda9ec3f6b03c7746c556db386645336b916a568024.pdf - укажите ссылку на документ в ГИСП в секции НПА и другие документы",
+                            "scenario": "legal_act_offline_update_GISP - укажите сценарий",
+                            "params": {
+                                "official_url": "_legal_official_url - в текущей реализации не используется, оставлено для будущих сценариев",
+                                "document_url": "укажите прямую ссылку на документ в правовой системе"
+                            }
+                        },
+                        {
+                            "GISP_url": "https://?????????????????????? - укажите ссылку на документ в ГИСП в секции НПА и другие документы",
+                            "scenario": "legal_act_offline_update_Link - укажите сценарий",
+                            "params": {
+                                "target_url": "??????????????????  - укажите полный путь до страницы, на которой размещен документ или '', если совпадает с GISP_url",
+                                "document_url": "укажите прямую ссылку на актуальную редакцию в правовой системе",
+                                "target_words": "укажите ключевую фразу для поиска или FALSE, если название документа в ГИСП соответствует названию документа на странице сайта"
+                            }
+                        },
+                        {
+                            "GISP_url": "https://gisp.gov.ru/nmp/upload/docs/??????????????????????.pdf - укажите ссылку на документ в ГИСП в секции НПА и другие документы",
+                            "scenario": "legal_act_offline_update_Link_DOC - укажите сценарий",
+                            "params": {
+                                "target_url": "??????????????????  - укажите полный путь до страницы, на которой размещен документ",
+                                "target_words": "укажите ключевую фразу для поиска или FALSE, если название документа в ГИСП соответствует названию документа на странице сайта",
+                                "current_doc_date": "01.01.2026 - укажите текущую дату документа, если не удается извлечь програмно, или false"
+                            }
+                        },
+                        {
+                            "GISP_url": "https://bod.frprf.ru/public/documents/..... - укажите ссылку на документ в ГИСП в секции НПА и другие документы",
+                            "scenario": "FRP_online_update - укажите сценарий",
+                            "params": {}
+                        },
+                        {
+                            "GISP_url": "https://gisp.gov.ru/nmp/upload/docs/??????????????????????.pdf - укажите ссылку на документ в ГИСП в секции НПА и другие документы",
+                            "scenario": "FRP_offline_update_GISP - укажите сценарий",
+                            "params": {
+                                "official_url": "https://frprf.ru/... - укажите ссылку на документ на сайте ФРП",
+                                "target_words": "FALSE - ссылка должна вести надокумент на сайте ФРП",
+                                "current_doc_date": "FALSE"
+                            }
+                        },
+                        {
+                            "GISP_url": "https://?????????????????????? - укажите ссылку на документ в ГИСП в секции НПА и другие документы",
+                            "scenario": "FRP_offline_update_Link - укажите сценарий",
+                            "params": {
+                                "target_url": "??????????????????  - укажите полный путь до страницы, на которой размещен документ или ключь 'GISP_url', если совпадает с GISP_url",
+                                "target_words": "укажите ключевую фразу для поиска или FALSE, если название документа в ГИСП соответствует названию документа на странице сайта",
+                                "current_doc_date": "false",
+                                "target_url_FRP": "https://frprf.ru/... - укажите ссылку на программу на сайте ФРП",
+                                "target_words_FRP": "укажите ключевую фразу для поиска документа на сайте ФРП или FALSE, если название документа в ГИСП соответствует названию документа на странице сайта ФРП"
+                            }
+                        },
+                        {
+                            "GISP_url": "https://gisp.gov.ru/nmp/upload/docs/??????????????????????.pdf - укажите ссылку на документ в ГИСП в секции НПА и другие документы",
+                            "scenario": "FRP_offline_update_Link_DOC - укажите сценарий",
+                            "params": {
+                                "official_url": "https://frprf.ru/... - укажите ссылку на программу на сайте ФРП",
+                                "target_words": "укажите ключевую фразу для поиска документа на сайте ФРП или FALSE, если название документа в ГИСП соответствует названию документа на странице сайта ФРП",
+                                "current_doc_date": "01.01.2026 - укажите текущую дату документа, если не удается извлечь програмно, или false"
+                            }
+                        },
+                        {
+                            "GISP_url": "https://gisp.gov.ru/nmp/upload/docs/0a55539528b540c48b3e8eda9ec3f6b03c7746c556db386645336b916a568024.pdf - укажите ссылку на документ в ГИСП в секции НПА и другие документы",
+                            "scenario": "other_act_offline_update_GISP - укажите сценарий",
+                            "params": {
+                                "official_url": "https://frprf.ru/... - укажите ссылку на страницу сайта, где размещен первоисточник",
+                                "target_words": "укажите ключевую фразу для поиска документа на странице сайта или FALSE, если название документа в ГИСП соответствует названию документа на странице сайта",
+                                "current_doc_date": "01.01.2026 - укажите текущую дату документа, если не удается извлечь програмно, или false"
+                            }
+                        },
+                        {
+                            "GISP_url": "https://?????????????????????? - укажите ссылку на документ в ГИСП в секции НПА и другие документы",
+                            "scenario": "other_act_offline_update_Link - укажите сценарий",
+                            "params": {
+                                "target_url": "??????????????????  - укажите полный путь до страницы, на которой размещен документ/информация о мере поддержки или пусто, если совпадает с GISP_url",
+                                "is_doc": "укажите true, если осуществляется поиск документа, или false, если ссылка на страницу с контентом",
+                                "target_words": "укажите ключевую фразу для поиска или FALSE, если название документа в ГИСП соответствует названию документа на странице сайта или если указано false в поле is_doc"
+                            }
+                        },
+                        {
+                            "GISP_url": "https://gisp.gov.ru/nmp/upload/docs/??????????????????????.pdf - укажите ссылку на документ в ГИСП в секции НПА и другие документы",
+                            "scenario": "other_act_offline_update_Link_DOC - укажите сценарий",
+                            "params": {
+                                "target_url": "??????????????????  - укажите полный путь до страницы, на которой размещен документ",
+                                "target_words": "укажите ключевую фразу для поиска или FALSE, если название документа в ГИСП соответствует названию документа на странице сайта",
+                                "current_doc_date": "01.01.2026 - укажите текущую дату документа, если не удается извлечь програмно, или false"
+                            }
+                        },
+                        {
+                            "GISP_url": "https://docs.cntd.ru/document/603609814 - укажите ссылку на документ в ГИСП в секции НПА и другие документы",
+                            "scenario": "untraceable_DOC - укажите сценарий",
+                            "params": {}
+                        }
+                    ]
+                }
+            ]
+        }
+    ],
+    "regions": [
+        {
+            "region_name": "Регион 1",
+            "measures": [
+                {
+                    "measure_id": "123456 (замените на реальный ID)",
+                    "documents": [
+                        {
+                            "GISP_url": "https://frprf.ru/... (замените на реальную ссылку на документ на сайте ФРП)",
+                            "scenario": "FRP_online_update",
+                            "params": {}
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "region_name": "Регион 2",
+            "measures": [
+                {
+                    "measure_id": "789012 (замените на реальный ID)",
+                    "documents": [
+                        {
+                            "GISP_url": "https://docs.cntd.ru/document/... (замените на реальную ссылку на документ в ГИСП, ведущую на Кодекс)",
+                            "scenario": "legal_act_online_update",
+                            "params": {
+                                "official_url": "https://docs.cntd.ru",
+                                "document_url": "укажите прямую ссылку на актуальную редакцию в правовой системе, если GISP_url ведёт на карточку"
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "region_name": "Воронежская область",
+            "measures": [
+                {
+                    "measure_id": "12446838",
+                    "documents": [
+                        {
+                            "GISP_url": "https://gisp.gov.ru/nmp/upload/docs/5846bca82188f7c59bdb42d630c5f43af173d36676fe7f1893e3a310c67f5850.pdf",
+                            "scenario": "untraceable_DOC",
+                            "params": {}
+                        },
+                        {
+                            "GISP_url": "https://docs.cntd.ru/document/460270897",
+                            "scenario": "legal_act_online_update",
+                            "params": {
+                                "official_url": "https://docs.cntd.ru",
+                                "document_url": ""
+                            }
+                        },
+                        {
+                            "GISP_url": "https://rck36.ru/",
+                            "scenario": "untraceable_DOC",
+                            "params": {},
+                            "comment": "Заменить. Назначить сценарий other_act_offline_update_Link после реализации сценария. target_url=https://rck36.ru/o-proekte/, is_doc=false, target_words=FALSE."
+                        }
+                    ]
+                },
+                {
+                    "measure_id": "12447403",
+                    "documents": [
+                        {
+                            "GISP_url": "https://pravo.govvrn.ru/content/закон-воронежской-области-от-22052019-№-71-оз",
+                            "scenario": "legal_act_online_update",
+                            "params": {
+                                "official_url": "http://pravo.gov.ru",
+                                "document_url": "http://fond.pravo.gov.ru/search/9dad62705d89a848fa60e270271ee775e50e47e602fa982db8bac011c04a90b2"
+                            }
+                        },
+                        {
+                            "GISP_url": "https://docs.google.com/viewer?url=http://oezvrn.ru/files/0017385550.pdf",
+                            "scenario": "untraceable_DOC",
+                            "params": {},
+                            "comment": ""
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "region_name": "Свердловская область",
+            "measures": [
+                {
+                    "measure_id": "12446904",
+                    "documents": [
+                        {
+                            "GISP_url": "https://base.garant.ru/70831204/",
+                            "scenario": "legal_act_online_update",
+                            "params": {
+                                "official_url": "https://base.garant.ru",
+                                "document_url": ""
+                            }
+                        },
+                        {
+                            "GISP_url": "https://gisp.gov.ru/nmp/upload/docs/0874554b04826ee13c2ed2d2a2d6161f77dbcea755d63c69eb3741cc81ce8d1c.pdf",
+                            "scenario": "legal_act_offline_update_GISP",
+                            "params": {
+                                "official_url": "https://www.consultant.ru",
+                                "document_url": "https://www.consultant.ru/cons/cgi/online.cgi?req=doc&base=LAW&n=425805&dst=100001#yND85ZVowauVqZwC"
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "region_name": "Челябинская область",
+            "measures": [
+                {
+                    "measure_id": "9114476",
+                    "documents": [
+                        {
+                            "GISP_url": "https://bod.frprf.ru/public/documents/usloviya-programmy-komplektuyushhie-izdeliya",
+                            "scenario": "FRP_online_update",
+                            "params": {}
+                        },
+                        {
+                            "GISP_url": "https://bod.frprf.ru/public/documents/perechen-dokumentov-chek-list-na-zaem-po-proektam-razvitiya-i-drugim-programmam",
+                            "scenario": "FRP_online_update",
+                            "params": {}
+                        }
+                    ]
+                },
+                {
+                    "measure_id": "12446725",
+                    "documents": [
+                        {
+                            "GISP_url": "http://www.consultant.ru/document/cons_doc_LAW_116964/",
+                            "scenario": "legal_act_online_update",
+                            "params": {
+                                "official_url": "https://www.consultant.ru",
+                                "document_url": "https://www.consultant.ru/cons/cgi/online.cgi?req=doc&base=LAW&n=483052&dst=100001#FQ3ELWVRRKWPLMjC"
+                            }
+                        },
+                        {
+                            "GISP_url": "http://publication.pravo.gov.ru/Document/View/7400201602110002",
+                            "scenario": "legal_act_offline_update_Link",
+                            "params": {
+                                "target_url": "http://publication.pravo.gov.ru/Document/View/7400201602110002?pageSize=100&index=1",
+                                "document_url": "https://docs.cntd.ru/document/432886234",
+                                "target_words": "Загрузить документ"
+                            }
+                        },
+                        {
+                            "GISP_url": "http://jesh74cm.bget.ru/wp-content/uploads/2020/07/Устав%20АМС.pdf",
+                            "scenario": "untraceable_DOC",
+                            "params": {
+                                "target_url": "??????????????????  - укажите полный путь до страницы, на которой размещен документ",
+                                "target_words": "укажите ключевую фразу для поиска или FALSE, если название документа в ГИСП соответствует названию документа на странице сайта",
+                                "current_doc_date": "01.01.2026 - укажите текущую дату документа, если не удается извлечь програмно, или false"
+                            },
+                            "comment": "Заменить. Назначить сценарий other_act_offline_update_Link_DOC"
+                        },
+                        {
+                            "GISP_url": "https://www.garant.ru/products/ipo/prime/doc/400417175/",
+                            "scenario": "legal_act_online_update",
+                            "params": {
+                                "official_url": "https://base.garant.ru",
+                                "document_url": "https://base.garant.ru/400517175/"
+                            }
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}

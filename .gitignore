@@ -1,10 +1,23 @@
-# Файлы с переменными окружения (содержат секреты)
+# Секреты
 .env
 .env.*
 !.env.example
-.doc
-*.docx
-todo
-mysql/
-n8n/
+
+# Артефакты сборки и рабочие данные
+php-scraper/vendor/
 php-scraper/storage/
+php-scraper/version/
+n8n/
+mysql/
+_delta_tmp/
+
+# Архив переписки и служебные файлы сессий
+*.doc
+*.docx
+DS_src/*.txt
+DS_src/_delta_*
+DS_src/_дельта_*
+DS_src/_архив_*
+
+# Мусор прошлых сессий
+todo
