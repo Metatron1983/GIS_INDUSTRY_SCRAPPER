@@ -100,11 +100,21 @@ final class LegalActOfflineUpdateLinkParser implements ParserInterface
         $scenario = (string) ($documentConfig['scenario'] ?? 'legal_act_offline_update_Link');
         $documentName = (string) ($cardDocument['document_name'] ?? '');
 
+        // Адрес страницы со ссылками на файлы: params.target_url, если
+        // он задан и не равен 'GISP_url', иначе сам GISP_url. Это
+        // правило сценария, поэтому живёт в оркестраторе; подмодель B
+        // получает готовый адрес и про имена параметров JSON не знает.
+        $targetUrl = (string) ($documentConfig['params']['target_url'] ?? '');
+        if ($targetUrl === '' || $targetUrl === 'GISP_url') {
+            $targetUrl = $gispUrl;
+        }
+
         // ШАГ 1. Дата первичного источника с внешнего сайта
         $remoteResult = $this->remoteFilesDateProvider->resolve(
             $measureId,
             $documentConfig,
-            $cardDocument
+            $cardDocument,
+            $targetUrl
         );
 
         // ШАГ 2. Проверка ошибки

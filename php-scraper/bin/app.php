@@ -45,6 +45,7 @@ use GispScraper\relevance\ParserFactory;
 use GispScraper\relevance\RelevanceChecker;
 use GispScraper\relevance\repositories\DocumentRelevanceRepository;
 use GispScraper\relevance\repositories\MeasureTextRepository;
+use GispScraper\relevance\repositories\OtherSitesDocumentsRepository;
 use GispScraper\helpers\selenium\DriverFactory;
 use GispScraper\helpers\selenium\DriverHolder;
 use GispScraper\helpers\selenium\PageLoader;
@@ -251,7 +252,8 @@ $parserFactory = new ParserFactory(
     $regionalParserRegistry,
     $fileDownloader,
     $docRepository,
-    $config['documents_path']
+    $config['documents_path'],
+    new OtherSitesDocumentsRepository($db)
 );
 
 // Репозитории для записи результатов проверки

@@ -41,6 +41,7 @@ use GispScraper\relevance\ParserFactory;
 use GispScraper\relevance\RelevanceChecker;
 use GispScraper\relevance\repositories\DocumentRelevanceRepository;
 use GispScraper\relevance\repositories\MeasureTextRepository;
+use GispScraper\relevance\repositories\OtherSitesDocumentsRepository;
 use GispScraper\scrapers\gisp\repositories\DocumentRepository;
 use GispScraper\scrapers\gisp\repositories\MeasureSaver;
 use GispScraper\helpers\selenium\DriverFactory;
@@ -201,7 +202,8 @@ $parserFactory = new ParserFactory(
     $regionalParserRegistry,
     $fileDownloader,
     $documentRepository,
-    $config['documents_path']
+    $config['documents_path'],
+    new OtherSitesDocumentsRepository($db)
 );
 
 // Репозитории
@@ -325,7 +327,7 @@ foreach ($measureIds as $measureId) {
 
         // Логируем сводку
         Logger::log(sprintf(
-            "Relevance [%s]: total=%d, checked=%d, actual=%d, outdated=%d, errors=%d, skipped=%d, llmReady=%s, exceptions=%d",
+            "Relevance [%s]: total=%d, checked=%d, actual=%d, outdated=%d, errors=%d, skipped=%d, backlog=%d, llmReady=%s, exceptions=%d",
             $measureId,
             $result->documentsTotal,
             $result->documentsChecked,
@@ -333,6 +335,7 @@ foreach ($measureIds as $measureId) {
             $result->documentsOutdated,
             $result->documentsErrors,
             $result->documentsSkipped,
+            $result->documentsBacklog,
             $result->llmReady ? 'true' : 'false',
             count($result->exceptions)
         ));

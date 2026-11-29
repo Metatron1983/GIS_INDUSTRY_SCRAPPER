@@ -142,3 +142,31 @@ CREATE TABLE IF NOT EXISTS measure_texts (
     FOREIGN KEY (measure_id) REFERENCES measures(measure_id) ON DELETE CASCADE,
     UNIQUE KEY uniq_measure_document_url (measure_id, document_url) -- Один документ меры — одна запись
 ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- ============================================================
+-- Таблица other_sites_documents
+-- Документы с других сайтов: файлы, скачанные модулем проверки
+-- актуальности (relevance) с сайтов первоисточников, а не из ГИСП.
+-- Отдельная таблица, потому что documents — реестр документов из
+-- карточки ГИСП: одна строка на документ карточки. Файл, скачанный
+-- с другого сайта, — другая сущность: у него свой источник (source_url),
+-- своя дата (extracted_date) и свой путь на диске. Хранить его в
+-- documents нельзя: запись файла ГИСП была бы затёрта.
+-- Уникальный ключ uniq_measure_gisp_url (measure_id, gisp_url):
+-- для одного документа из карточки ГИСП хранится один файл с сайта,
+-- повторный прогон обновляет строку, а не создаёт дубль.
+-- Текст документа здесь не хранится: для текста есть measure_texts,
+-- где ключ — пара (measure_id, source_url).
+-- ============================================================
+CREATE TABLE IF NOT EXISTS other_sites_documents (
+    id INT AUTO_INCREMENT PRIMARY KEY,                 -- Внутренний автоинкрементный ID
+    measure_id VARCHAR(50) NOT NULL,                   -- Ссылка на меру
+    gisp_url VARCHAR(500) NOT NULL,                    -- URL документа из карточки ГИСП, к которому относится проверка
+    source_url VARCHAR(500) NOT NULL,                  -- URL файла на сайте первоисточника
+    saved_filename VARCHAR(500) NULL,                  -- Имя файла в папке меры (человекочитаемое)
+    file_path VARCHAR(500) NULL,                       -- Путь к сохранённому файлу на диске
+    extracted_date DATE NULL,                          -- Дата, извлечённая из этого файла (если найдена)
+    downloaded_at DATETIME DEFAULT CURRENT_TIMESTAMP,  -- Дата и время скачивания
+    FOREIGN KEY (measure_id) REFERENCES measures(measure_id) ON DELETE CASCADE,
+    UNIQUE KEY uniq_measure_gisp_url (measure_id, gisp_url) -- Один документ ГИСП — одна запись о файле с другого сайта
+) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;

@@ -328,6 +328,7 @@ class Scraper
         $this->db->exec("SET FOREIGN_KEY_CHECKS = 0");
         $tables = [
             'document_contents',
+            'other_sites_documents',
             'documents',
             'comparison_results',
             'measure_errors',

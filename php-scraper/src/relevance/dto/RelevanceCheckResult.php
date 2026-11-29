@@ -33,6 +33,7 @@ final class RelevanceCheckResult
      * @param int      $documentsOutdated  Документов со статусом «не актуален».
      * @param int      $documentsErrors    Документов со статусом «ошибка».
      * @param int      $documentsSkipped   Документов со сценарием untraceable_DOC (пропущены).
+     * @param int      $documentsBacklog   Документов со сценарием backlog_scenario_DOC (отложены до разбора).
      * @param string[] $exceptions         Тексты исключений (мера не в JSON, ссылка не найдена и т.д.).
      * @param bool     $llmReady           true, если все проверенные документы актуальны и можно запускать LLM.
      * @param array<string, string> $texts Тексты для LLM: [document_url => text_content].
@@ -45,6 +46,7 @@ final class RelevanceCheckResult
         public readonly int $documentsOutdated,
         public readonly int $documentsErrors,
         public readonly int $documentsSkipped,
+        public readonly int $documentsBacklog,
         public readonly array $exceptions,
         public readonly bool $llmReady,
         public readonly array $texts,

@@ -110,7 +110,7 @@ class MeasureProcessor implements MeasureProcessorInterface
         // 'FRP_offline_update_Link_DOC',      // парсер не реализован
         'legal_act_offline_update_GISP',
         // 'legal_act_offline_update_Link_DOC', // парсер не реализован
-        // 'other_act_offline_update_GISP',    // парсер не реализован
+        'other_act_offline_update_GISP',
         // 'other_act_offline_update_Link_DOC', // парсер не реализован
     ];
 
@@ -482,7 +482,7 @@ class MeasureProcessor implements MeasureProcessorInterface
     private function logRelevanceSummary(string $measureId, RelevanceCheckResult $result): void
     {
         Logger::log(sprintf(
-            'Relevance [%s]: total=%d, checked=%d, actual=%d, outdated=%d, errors=%d, skipped=%d, llmReady=%s, exceptions=%d',
+            'Relevance [%s]: total=%d, checked=%d, actual=%d, outdated=%d, errors=%d, skipped=%d, backlog=%d, llmReady=%s, exceptions=%d',
             $measureId,
             $result->documentsTotal,
             $result->documentsChecked,
@@ -490,6 +490,7 @@ class MeasureProcessor implements MeasureProcessorInterface
             $result->documentsOutdated,
             $result->documentsErrors,
             $result->documentsSkipped,
+            $result->documentsBacklog,
             $result->llmReady ? 'true' : 'false',
             count($result->exceptions)
         ));
@@ -610,8 +611,9 @@ class MeasureProcessor implements MeasureProcessorInterface
 
             $scenario = (string)($jsonByUrl[$normalizedUrl]['scenario'] ?? '');
 
-            if ($scenario === 'untraceable_DOC') {
-                // Пропускаем без ошибок, скачивать не нужно.
+            if ($scenario === 'untraceable_DOC' || $scenario === 'backlog_scenario_DOC') {
+                // Неотслеживаемый документ или документ, отложенный до
+                // разбора: пропускаем без ошибок, скачивать не нужно.
                 continue;
             }
 

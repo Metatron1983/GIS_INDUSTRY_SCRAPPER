@@ -126,6 +126,51 @@ class FileTextReader
     }
 
     /**
+     * Проверяет, есть ли в файле текстовый слой.
+     *
+     * Нужна сценариям, которые сравнивают содержимое двух документов:
+     * текст с текстового слоя сравнивается точно, а распознанный OCR —
+     * по порогу схожести, потому что OCR вносит ошибки.
+     *
+     * Для PDF проверяется наличие текстового слоя через pdftotext
+     * (OCR не запускается). Для остальных форматов (TXT, DOCX)
+     * текстовый слой есть всегда — возвращается true.
+     *
+     * @param string $filepath Полный путь к файлу.
+     * @return bool true — текстовый слой есть (или формат без сканов),
+     *              false — PDF без текстового слоя, то есть скан.
+     */
+    public function hasTextLayer(string $filepath): bool
+    {
+        $ext = strtolower(pathinfo($filepath, PATHINFO_EXTENSION));
+
+        if ($ext !== 'pdf') {
+            return true;
+        }
+
+        return $this->readPdfTextLayer($filepath) !== '';
+    }
+
+    /**
+     * Читает текстовый слой PDF через pdftotext.
+     *
+     * На PDF-сканах pdftotext возвращает не пустую строку, а
+     * последовательность form-feed-символов (\x0C, разделители
+     * страниц), поэтому результат очищается от \f и обрезается.
+     * OCR здесь не запускается — метод только читает готовый слой.
+     *
+     * @param string $filepath Путь к PDF-файлу.
+     * @return string Текст слоя или пустая строка, если слоя нет.
+     */
+    private function readPdfTextLayer(string $filepath): string
+    {
+        $escaped = escapeshellarg($filepath);
+        $output = shell_exec("pdftotext {$escaped} - 2>/dev/null");
+
+        return trim(str_replace("\f", '', (string) $output));
+    }
+
+    /**
      * Извлекает текст из PDF-файла.
      *
      * Стратегия:
@@ -144,16 +189,8 @@ class FileTextReader
      */
     private function extractFromPdf(string $filepath): string
     {
-        $escaped = escapeshellarg($filepath);
-
         // Шаг 1. pdftotext
-        $output = shell_exec("pdftotext {$escaped} - 2>/dev/null");
-
-        // Убираем form-feed (\x0C) — разделитель страниц, который
-        // pdftotext вставляет между страницами. На скане без
-        // текстового слоя остаются только они, и trim() их не удаляет.
-        $text = str_replace("\f", '', (string) $output);
-        $text = trim($text);
+        $text = $this->readPdfTextLayer($filepath);
 
         if ($text !== '') {
             return $text;

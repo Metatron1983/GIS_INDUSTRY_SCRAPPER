@@ -49,6 +49,18 @@ final class RelevanceChecker
     private const SCENARIO_UNTRACEABLE = 'untraceable_DOC';
 
     /**
+     * Имя сценария «отложенный документ». Документы с этим сценарием
+     * пока не поддержаны скрапером: они пропускаются без обработки
+     * и без записи в БД, но учитываются отдельным счётчиком
+     * (documentsBacklog), а не как неотслеживаемые. Описание каждого
+     * такого случая ведётся в РЕЕСТР_НЕОБРАБАТЫВАЕМЫХ_СЦЕНАРИЕВ.md.
+     *
+     * Наличие хотя бы одного отложенного документа запрещает запуск
+     * LLM по мере: документ не проверен.
+     */
+    private const SCENARIO_BACKLOG = 'backlog_scenario_DOC';
+
+    /**
      * Матчер сценариев. Читает measure_scenarios.json и отдаёт
      * документы по measure_id.
      * @var ScenarioMatcher
@@ -232,6 +244,7 @@ final class RelevanceChecker
             documentsOutdated: 0,
             documentsErrors: 0,
             documentsSkipped: 0,
+            documentsBacklog: 0,
             exceptions: [],
             llmReady: false,
             texts: [],
@@ -255,6 +268,7 @@ final class RelevanceChecker
             documentsOutdated: 0,
             documentsErrors: 0,
             documentsSkipped: count($jsonDocuments),
+            documentsBacklog: 0,
             exceptions: ['У меры отсутствуют документы для проверки (все untraceable_DOC)'],
             llmReady: false,
             texts: [],
@@ -303,7 +317,7 @@ final class RelevanceChecker
      *                                          с нормализованными URL в качестве ключей.
      * @param string[] $exceptions              Массив исключений (передаётся по ссылке).
      * @return array{
-     *     aggregates: array{checked: int, actual: int, outdated: int, errors: int, skipped: int},
+     *     aggregates: array{checked: int, actual: int, outdated: int, errors: int, skipped: int, backlog: int},
      *     texts: array<string, string>
      * }
      */
@@ -319,12 +333,18 @@ final class RelevanceChecker
             'outdated' => 0,
             'errors' => 0,
             'skipped' => 0,
+            'backlog' => 0,
         ];
         $texts = [];
 
         foreach ($jsonDocuments as $documentConfig) {
             $result = $this->processDocument($measureId, $documentConfig, $normalizedCardDocuments);
             $exceptions = array_merge($exceptions, $result['exceptions']);
+
+            if ($result['backlog'] ?? false) {
+                $aggregates['backlog']++;
+                continue;
+            }
 
             if ($result['skipped']) {
                 $aggregates['skipped']++;
@@ -366,7 +386,9 @@ final class RelevanceChecker
      * Обрабатывает один документ из JSON.
      *
      * Если сценарий — untraceable_DOC, возвращает skipped=true и
-     * остальные поля пустыми. Иначе делегирует работу
+     * остальные поля пустыми. Если сценарий — backlog_scenario_DOC,
+     * возвращает backlog=true: документ отложен до разбора, не
+     * проверяется и не считается ошибкой. Иначе делегирует работу
      * processRegularDocument().
      *
      * @param string $measureId               ID меры.
@@ -375,6 +397,7 @@ final class RelevanceChecker
      *                                        с нормализованными URL в качестве ключей.
      * @return array{
      *     skipped: bool,
+     *     backlog?: bool,
      *     status: ?string,
      *     text: ?string,
      *     exceptions: string[]
@@ -387,6 +410,16 @@ final class RelevanceChecker
         if ($scenario === self::SCENARIO_UNTRACEABLE) {
             return [
                 'skipped' => true,
+                'status' => null,
+                'text' => null,
+                'exceptions' => [],
+            ];
+        }
+
+        if ($scenario === self::SCENARIO_BACKLOG) {
+            return [
+                'skipped' => false,
+                'backlog' => true,
                 'status' => null,
                 'text' => null,
                 'exceptions' => [],
@@ -560,6 +593,7 @@ final class RelevanceChecker
      *   - проверен хотя бы один документ (checked > 0);
      *   - нет ошибок (errors = 0);
      *   - нет неактуальных документов (outdated = 0);
+     *   - нет отложенных до разбора документов (backlog = 0);
      *   - нет исключений (exceptions пуст).
      *
      * Если llmReady = false, массив texts обнуляется.
@@ -581,6 +615,7 @@ final class RelevanceChecker
         $llmReady = $aggregates['checked'] > 0
             && $aggregates['errors'] === 0
             && $aggregates['outdated'] === 0
+            && $aggregates['backlog'] === 0
             && empty($exceptions);
 
         return new RelevanceCheckResult(
@@ -591,6 +626,7 @@ final class RelevanceChecker
             documentsOutdated: $aggregates['outdated'],
             documentsErrors: $aggregates['errors'],
             documentsSkipped: $aggregates['skipped'],
+            documentsBacklog: $aggregates['backlog'],
             exceptions: $exceptions,
             llmReady: $llmReady,
             texts: $llmReady ? $texts : [],

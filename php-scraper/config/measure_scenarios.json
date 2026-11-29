@@ -13,7 +13,8 @@
         "other_act_offline_update_GISP": "Документ размещен в хранилище ГИСП, актуальность не известна",
         "other_act_offline_update_Link": "Ссылка на внешний сайт, на котором размещена актуальная редакция документа или информация о мере поддержке",
         "other_act_offline_update_Link_DOC": "Сылка на документ на внешнем сайте, актуальность не известна",
-        "untraceable_DOC": "Сылка сайт или на документ который не требует отслеживания"
+        "untraceable_DOC": "Сылка сайт или на документ который не требует отслеживания",
+        "backlog_scenario_DOC": "Сценарий пока не поддержан скрапером: документ отложен до разбора. Обрабатывается как untraceable_DOC — не скачивается, не проверяется, строка в document_relevance не пишется, ошибкой не считается, но учитывается отдельным счётчиком. Наличие такого документа запрещает запуск LLM по мере. Описание каждого случая ведётся в РЕЕСТР_НЕОБРАБАТЫВАЕМЫХ_СЦЕНАРИЕВ.md."
     },
     "_legal_official_url": [
         "https://www.consultant.ru",
@@ -126,6 +127,11 @@
                         {
                             "GISP_url": "https://docs.cntd.ru/document/603609814 - укажите ссылку на документ в ГИСП в секции НПА и другие документы",
                             "scenario": "untraceable_DOC - укажите сценарий",
+                            "params": {}
+                        },
+                        {
+                            "GISP_url": "https://gisp.gov.ru/nmp/upload/docs/??????????????????????.pdf - укажите ссылку на документ в ГИСП в секции НПА и другие документы",
+                            "scenario": "backlog_scenario_DOC - укажите сценарий, если пока непонятно, как проверять актуальность",
                             "params": {}
                         }
                     ]
@@ -296,6 +302,32 @@
                                 "official_url": "https://base.garant.ru",
                                 "document_url": "https://base.garant.ru/400517175/"
                             }
+                        }
+                    ]
+                },
+                {
+                    "measure_id": "12446740",
+                    "documents": [
+                        {
+                            "GISP_url": "http://www.consultant.ru/document/cons_doc_LAW_52144/",
+                            "scenario": "legal_act_online_update",
+                            "params": {
+                                "official_url": "https://www.consultant.ru",
+                                "document_url": "https://www.consultant.ru/cons/cgi/online.cgi?req=doc&base=LAW&n=535005&dst=100001#uPHGNcV0aE2p3ASx"
+                            }
+                        },
+                        {
+                            "GISP_url": "https://www.garant.ru/products/ipo/prime/doc/71466218/",
+                            "scenario": "legal_act_online_update",
+                            "params": {
+                                "official_url": "https://base.garant.ru",
+                                "document_url": "https://www.garant.ru/products/ipo/prime/doc/71466218/"
+                            }
+                        },
+                        {
+                            "GISP_url": "https://gisp.gov.ru/nmp/upload/docs/03bcf9e88b09f5c33fae2e858206ac4e2517afcc47b26a0a358179dac20ef6aa.pdf",
+                            "scenario": "backlog_scenario_DOC",
+                            "params": {}
                         }
                     ]
                 }
