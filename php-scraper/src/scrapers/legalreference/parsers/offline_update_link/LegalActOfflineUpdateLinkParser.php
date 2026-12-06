@@ -157,7 +157,37 @@ final class LegalActOfflineUpdateLinkParser implements ParserInterface
             );
         }
 
-        // ШАГ 5. Сравнение и сборка DTO.
+        // ШАГ 5. Статус детектора правовой системы сильнее дат:
+        // утрата силы или отмена — итог «не актуален». Даты при этом
+        // всё равно передаются в сборщик: он допишет их сравнение
+        // в комментарий.
+        if ($legalResult->status === DocumentRelevanceResult::STATUS_OUTDATED) {
+            return $this->resultBuilder->buildWithStatus(
+                $measureId,
+                $documentName,
+                $gispUrl,
+                $scenario,
+                $dateFromGisp,
+                $legalResult->date,
+                DocumentRelevanceResult::STATUS_OUTDATED,
+                $legalResult->comment ?? 'Документ не действует',
+                $legalResult->sourceUrl,
+                $legalResult->textContent
+            );
+        }
+
+        // ШАГ 6. Дата эталона обязательна для сравнения.
+        if ($legalResult->date === null) {
+            return $this->resultBuilder->buildError(
+                $measureId,
+                $documentName,
+                $gispUrl,
+                $scenario,
+                'Дата эталона из правовой системы не извлечена'
+            );
+        }
+
+        // ШАГ 7. Сравнение и сборка DTO.
         // sourceUrl — URL правовой системы (эталон), как в сценарии 6.
         return $this->resultBuilder->build(
             $measureId,
@@ -165,7 +195,7 @@ final class LegalActOfflineUpdateLinkParser implements ParserInterface
             $gispUrl,
             $scenario,
             $dateFromGisp,
-            (string) $legalResult->date,
+            $legalResult->date,
             $legalResult->sourceUrl,
             $legalResult->textContent
         );

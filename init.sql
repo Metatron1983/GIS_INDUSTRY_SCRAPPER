@@ -60,7 +60,8 @@ CREATE TABLE IF NOT EXISTS document_contents (
     document_id INT NOT NULL,                          -- Ссылка на документ (documents.id)
     content_text LONGTEXT,                             -- Полный текст документа
     extracted_at DATETIME DEFAULT CURRENT_TIMESTAMP,   -- Дата и время извлечения текста
-    FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE CASCADE
+    FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE CASCADE,
+    UNIQUE KEY uniq_document (document_id)
 ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- ============================================================

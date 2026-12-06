@@ -13,6 +13,11 @@ namespace GispScraper\relevance\dto;
  * storage/documents/<measure_id>/ и зарегистрировал в таблице
  * documents.
  *
+ * Возвращается также подмоделью B′ (DirectFileDateProvider), которая
+ * обходится без страницы: скачивает файл по прямой ссылке. Режим
+ * resolveGispFile() пишет сведения в documents, resolveFromOtherSite() —
+ * в other_sites_documents.
+ *
  * Содержит либо дату и сопутствующие данные (filePath, savedFilename,
  * sourceUrl), либо только текст ошибки (errorComment непустой,
  * остальные null).

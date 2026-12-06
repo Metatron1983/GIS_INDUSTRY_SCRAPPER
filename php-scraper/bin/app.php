@@ -185,7 +185,7 @@ $downloader = new DownloaderOrchestrator(
 // Сервисы
 $measureFetcher = new MeasureFetcher($htmlFetcher, $config);
 $saver = new MeasureSaver($db);
-$dateExtractorService = new DateExtractorService($db);
+$dateExtractorService = new DateExtractorService($db, null, null, $docRepository);
 
 // ============================================
 // МОДУЛЬ ПРОВЕРКИ АКТУАЛЬНОСТИ (RELEVANCE)

@@ -92,6 +92,92 @@ final class RelevanceResultBuilder
     }
 
     /**
+     * Собирает результат с явно заданным статусом.
+     *
+     * Нужен, когда статус документа известен из внешнего источника
+     * (детектор правовой системы: «документ утратил силу», «отменён»,
+     * «недействующая редакция»). В этом случае статус сильнее
+     * сравнения дат: документ не может быть актуальным, даже если
+     * даты совпали. Даты передаются как есть, в том числе null.
+     *
+     * @param string      $measureId      ID меры в ГИСП.
+     * @param string      $documentName   Название документа из карточки ГИСП.
+     * @param string      $gispUrl        Ссылка на документ в ГИСП (из JSON).
+     * @param string      $scenario       Имя сценария проверки актуальности.
+     * @param string|null $dateFromGisp   Дата из первичного источника (может быть null).
+     * @param string|null $dateFromTarget Дата из эталона (может быть null).
+     * @param string      $status         Статус (STATUS_ACTUAL или STATUS_OUTDATED).
+     * @param string|null $comment        Комментарий источника статуса.
+     * @param string|null $sourceUrl      Ссылка на источник эталона.
+     * @param string|null $textContent    Текст эталонной редакции для LLM.
+     * @return DocumentRelevanceResult Результат проверки.
+     */
+    public function buildWithStatus(
+        string $measureId,
+        string $documentName,
+        string $gispUrl,
+        string $scenario,
+        ?string $dateFromGisp,
+        ?string $dateFromTarget,
+        string $status,
+        ?string $comment,
+        ?string $sourceUrl,
+        ?string $textContent
+    ): DocumentRelevanceResult {
+        return new DocumentRelevanceResult(
+            measureId: $measureId,
+            documentName: $documentName,
+            gispUrl: $gispUrl,
+            scenario: $scenario,
+            dateFromGisp: $dateFromGisp,
+            dateFromTarget: $dateFromTarget,
+            status: $status,
+            sourceUrl: $sourceUrl,
+            comment: $this->appendDatesNote($comment, $dateFromGisp, $dateFromTarget),
+            textContent: $textContent,
+        );
+    }
+
+    /**
+     * Дописывает к комментарию результат сравнения дат.
+     *
+     * Нужен для результатов с явным статусом: статус берётся из
+     * детектора правовой системы, но даты всё равно сравниваются —
+     * чтобы оператор видел, что парсер извлёк их корректно.
+     *
+     * @param string|null $comment        Комментарий источника статуса.
+     * @param string|null $dateFromGisp   Дата из первичного источника.
+     * @param string|null $dateFromTarget Дата из эталона.
+     * @return string Комментарий с результатом сравнения дат.
+     */
+    private function appendDatesNote(
+        ?string $comment,
+        ?string $dateFromGisp,
+        ?string $dateFromTarget
+    ): string {
+        $parts = [];
+        if ($dateFromGisp !== null) {
+            $parts[] = "дата из файла: {$dateFromGisp}";
+        }
+        if ($dateFromTarget !== null) {
+            $parts[] = "дата эталона: {$dateFromTarget}";
+        }
+
+        if ($parts === []) {
+            return (string) $comment;
+        }
+
+        $dates = implode(', ', $parts);
+        $verdict = ($dateFromGisp !== null && $dateFromTarget !== null)
+            ? ($dateFromGisp === $dateFromTarget ? 'совпадают' : 'расходятся')
+            : 'сравнение невозможно';
+        $note = "{$dates} — {$verdict}";
+        $base = trim((string) $comment);
+
+        return $base === '' ? $note : "{$base}. {$note}";
+    }
+
+    /**
      * Собирает результат по сравнению содержимого документов.
      *
      * Используется, когда дату не удалось извлечь хотя бы из одного

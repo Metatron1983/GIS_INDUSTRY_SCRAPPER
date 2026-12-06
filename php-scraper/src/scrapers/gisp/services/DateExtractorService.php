@@ -13,6 +13,8 @@ use GispScraper\core\FileTextReader;
 use GispScraper\core\DateExtractor;
 use GispScraper\helpers\Logger;
 use GispScraper\scrapers\gisp\interfaces\DateExtractorServiceInterface;
+use GispScraper\scrapers\gisp\repositories\DocumentRepository;
+use Throwable;
 
 /**
  * Класс DateExtractorService управляет процессом извлечения даты из скачанных документов.
@@ -23,22 +25,52 @@ class DateExtractorService implements DateExtractorServiceInterface
     private PDO $db;
     private FileTextReader $reader;
     private DateExtractor $extractor;
+    private ?DocumentRepository $documentRepository;
 
     /**
      * Конструктор.
      *
-     * @param PDO $db
-     * @param FileTextReader|null $reader
-     * @param DateExtractor|null $extractor
+     * @param PDO                     $db
+     * @param FileTextReader|null     $reader
+     * @param DateExtractor|null      $extractor
+     * @param DocumentRepository|null $documentRepository Репозиторий документов: запись текста в document_contents.
      */
     public function __construct(
         PDO $db,
         ?FileTextReader $reader = null,
-        ?DateExtractor $extractor = null
+        ?DateExtractor $extractor = null,
+        ?DocumentRepository $documentRepository = null
     ) {
         $this->db = $db;
         $this->reader = $reader ?? new FileTextReader();
         $this->extractor = $extractor ?? new DateExtractor();
+        $this->documentRepository = $documentRepository;
+    }
+
+    /**
+     * Сохраняет извлечённый текст документа в document_contents.
+     *
+     * Одна запись на документ (upsert по document_id). Ошибка записи
+     * не блокирует извлечение даты.
+     *
+     * @param int    $documentId ID документа (documents.id).
+     * @param string $text       Извлечённый текст.
+     * @return void
+     */
+    private function saveContent(int $documentId, string $text): void
+    {
+        if ($this->documentRepository === null || $text === '' || $documentId <= 0) {
+            return;
+        }
+
+        try {
+            $this->documentRepository->saveDocumentContent($documentId, $text);
+        } catch (Throwable $e) {
+            Logger::log(
+                "DateExtractorService: ошибка записи document_contents "
+                    . "для документа {$documentId}: " . $e->getMessage()
+            );
+        }
     }
 
     /**
@@ -49,7 +81,7 @@ class DateExtractorService implements DateExtractorServiceInterface
      */
     public function extractAndSaveDate(string $measureId): void
     {
-        $stmt = $this->db->prepare("SELECT file_path, full_title, document_name FROM documents WHERE measure_id = ?");
+        $stmt = $this->db->prepare("SELECT id, file_path, full_title, document_name FROM documents WHERE measure_id = ?");
         $stmt->execute([$measureId]);
         $files = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
@@ -60,7 +92,8 @@ class DateExtractorService implements DateExtractorServiceInterface
             }
 
             $text = $this->reader->extract($filePath);
-            $date = $this->extractor->extractFromText($text);
+            $this->saveContent((int) $file['id'], $text);
+            $date = $this->extractor->extractEditionDate($text);
 
             if (!$date && !empty($file['full_title'])) {
                 $date = $this->extractor->extractFromText($file['full_title']);

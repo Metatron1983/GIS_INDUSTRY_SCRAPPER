@@ -67,7 +67,7 @@ final class FileDateResolver
      * Извлекает даты из всех файлов и возвращает файл с максимальной датой.
      *
      * @param string[] $filePaths Массив локальных путей к файлам.
-     * @return array|null Массив ['file_path' => string, 'date' => string] или
+     * @return array|null Массив ['file_path' => string, 'date' => string, 'text' => string] или
      *                    null, если ни из одного файла не извлечена дата.
      */
     public function resolve(array $filePaths): ?array
@@ -83,14 +83,8 @@ final class FileDateResolver
             }
 
             $text = $this->fileTextReader->extract($filePath);
-            if ($text === '') {
-                Logger::log(
-                    "FileDateResolver: пустой текст, пропуск: {$filePath}"
-                );
-                continue;
-            }
+            $date = $this->dateExtractor->extractEditionDate($text);
 
-            $date = $this->dateExtractor->extractFromText($text);
             if ($date === null) {
                 Logger::log(
                     "FileDateResolver: дата не извлечена, пропуск: {$filePath}"
@@ -106,6 +100,7 @@ final class FileDateResolver
                 $best = [
                     'file_path' => $filePath,
                     'date' => $date,
+                    'text' => $text,
                 ];
             }
         }

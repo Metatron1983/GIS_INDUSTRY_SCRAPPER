@@ -173,6 +173,54 @@ class DocumentRepository
     }
 
     /**
+     * Возвращает ID документа меры по URL из карточки ГИСП.
+     *
+     * @param string $measureId ID меры.
+     * @param string $gispUrl   URL документа из карточки ГИСП.
+     * @return int|null ID документа или null, если записи нет.
+     */
+    public function findIdByGispUrl(string $measureId, string $gispUrl): ?int
+    {
+        $stmt = $this->db->prepare("
+            SELECT id
+            FROM documents
+            WHERE measure_id = ? AND gisp_url = ?
+            LIMIT 1
+        ");
+        $stmt->execute([$measureId, $gispUrl]);
+        $id = $stmt->fetchColumn();
+
+        return $id === false ? null : (int) $id;
+    }
+
+    /**
+     * Сохраняет извлечённый текст документа в document_contents.
+     *
+     * Одна запись на документ: INSERT ... ON DUPLICATE KEY UPDATE
+     * по уникальному ключу document_id. Повторное извлечение
+     * перезаписывает текст и время, дублей не создаёт.
+     *
+     * @param int    $documentId ID документа (documents.id).
+     * @param string $text       Извлечённый текст.
+     * @return void
+     */
+    public function saveDocumentContent(int $documentId, string $text): void
+    {
+        if ($documentId <= 0 || $text === '') {
+            return;
+        }
+
+        $stmt = $this->db->prepare("
+            INSERT INTO document_contents (document_id, content_text, extracted_at)
+            VALUES (?, ?, CURRENT_TIMESTAMP)
+            ON DUPLICATE KEY UPDATE
+                content_text = VALUES(content_text),
+                extracted_at = CURRENT_TIMESTAMP
+        ");
+        $stmt->execute([$documentId, $text]);
+    }
+
+    /**
      * Возвращает документы меры из таблицы documents.
      *
      * Используется MeasureProcessor::buildCardDocuments() для передачи

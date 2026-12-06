@@ -3,9 +3,9 @@
     "_note": "Все даты указываются в формате дд.мм.гггг.",
     "_scenarios_description": {
         "legal_act_online_update": "Ссылка на НПА в правовой справочной системе (Консультант, Гарант, Кодекс, ПравоГов). В params допустимо необязательное поле document_url — прямая ссылка на актуальную редакцию. Если document_url задан и непустой — используется для загрузки страницы и определения правовой системы через LegalSystemDetector, иначе используется GISP_url. GISP_url служит для сопоставления с карточкой ГИСП. Параметр official_url в текущей реализации не используется.",
-        "legal_act_offline_update_GISP": "НПА размещен в хранилище ГИСП, актуальность не известна. Файл скачивается однократно в модуле scrapers/gisp, дата сохраняется в documents.extracted_date. В params обязательна прямая ссылка на документ в правовой системе (document_url) — по ней определяется правовая система через LegalSystemDetector и с неё получается дата актуальной редакции. Параметр official_url в текущей реализации не используется. Документ из правовой системы не скачивается — с него получается только дата актуальной редакции.",
-        "legal_act_offline_update_Link": "Ссылка на страницу внешнего сайта (не правовая система), на которой размещён целевой документ. На странице может быть одна или несколько редакций, актуальность неизвестна — устанавливается сравнением с правовой системой. В params обязательна прямая ссылка на актуальную редакцию в правовой системе (document_url) — по ней определяется система через LegalSystemDetector и получается дата эталонной редакции. Необязательный target_url — полный путь до страницы с документом, если отличается от GISP_url. Необязательный target_words — ключевая фраза для поиска файлов на странице, или FALSE для поиска по названию документа из ГИСП. Программа собирает ссылки на файлы, фильтрует, скачивает во временную папку, извлекает даты, выбирает редакцию с максимальной датой, сохраняет файл в documents, затем получает дату из правовой системы по document_url и сравнивает. Совпали — «актуален». Не совпали — «не актуален», обе даты в comment.",
-        "legal_act_offline_update_Link_DOC": "Сылка на НПА на внешнем сайте (не справочная система), актуальность не известна",
+        "legal_act_offline_update_GISP": "НПА размещен в хранилище ГИСП, актуальность не известна. Файл скачивается однократно в модуле scrapers/gisp, дата сохраняется в documents.extracted_date. В params обязательна прямая ссылка на документ в правовой системе (document_url) — по ней определяется правовая система через LegalSystemDetector и с неё получается дата актуальной редакции. Параметр official_url в текущей реализации не используется. Документ из правовой системы не скачивается — с него получается только дата актуальной редакции. Статус детектора системы сильнее дат: «утратил силу», «отменён», «недействующая редакция» — «не актуален» с комментарием; даты всё равно извлекаются и сравниваются, результат сравнения дописывается в comment.",
+        "legal_act_offline_update_Link": "Ссылка на страницу внешнего сайта (не правовая система), на которой размещён целевой документ. На странице может быть одна или несколько редакций, актуальность неизвестна — устанавливается сравнением с правовой системой. В params обязательна прямая ссылка на актуальную редакцию в правовой системе (document_url) — по ней определяется система через LegalSystemDetector и получается дата эталонной редакции. Необязательный target_url — полный путь до страницы с документом, если отличается от GISP_url. Необязательный target_words — ключевая фраза для поиска файлов на странице, или FALSE для поиска по названию документа из ГИСП. Программа собирает ссылки на файлы, фильтрует, скачивает во временную папку, извлекает даты, выбирает редакцию с максимальной датой, сохраняет файл в documents, затем получает дату и статус из правовой системы по document_url. Статус сильнее дат: «утратил силу», «отменён», «недействующая редакция» — «не актуален» с комментарием; даты всё равно сравниваются, результат в comment. Если статус «актуален» — совпали даты — «актуален», не совпали — «не актуален», обе даты в comment.",
+        "legal_act_offline_update_Link_DOC": "Ссылка на файл НПА на внешнем сайте (не хранилище ГИСП, не ФРП, не правовая система), актуальность не известна. Файл скачивается модулем relevance (B′ resolveGispFile), дата — из текста, при неудаче params.current_doc_date, иначе ошибка. Эталон — два подсценария: если params.document_url заполнен — правовая система (дата, статус и текст по детектору системы, как в legal_act_offline_update_GISP); если пуст — params.target_url обязателен: страница стороннего сайта, сбор файлов по target_words или названию из ГИСП, максимальная дата. Статус правовой системы сильнее дат: «утратил силу», «отменён», «недействующая редакция» — «не актуален» с комментарием; даты всё равно сравниваются, результат в comment. Иначе сравнение дат решает статус: совпали — «актуален», нет — «не актуален», обе даты в comment. source_url — документ в правовой системе или локальный путь файла. params.official_url в коде не используется.",
         "FRP_online_update": "Ссылка на документ ФРП на сайте ФРП",
         "FRP_offline_update_GISP": "Документ ФРП размещен в хранилище ГИСП, актуальность не известна",
         "FRP_offline_update_Link": "Ссылка на внешний сайт, на котором размещена редакция документа ФРП, актуальность неизвестна",
@@ -58,7 +58,9 @@
                             "GISP_url": "https://gisp.gov.ru/nmp/upload/docs/??????????????????????.pdf - укажите ссылку на документ в ГИСП в секции НПА и другие документы",
                             "scenario": "legal_act_offline_update_Link_DOC - укажите сценарий",
                             "params": {
-                                "target_url": "??????????????????  - укажите полный путь до страницы, на которой размещен документ",
+                                "official_url": "https://docs.cntd.ru - сайт правовой системы (режим правовой системы)",
+                                "document_url": "укажите прямую ссылку на актуальную редакцию в правовой системе или пустую строку для режима страницы сайта",
+                                "target_url": "??????????????????  - укажите полный путь до страницы, на которой размещен документ (режим страницы сайта)",
                                 "target_words": "укажите ключевую фразу для поиска или FALSE, если название документа в ГИСП соответствует названию документа на странице сайта",
                                 "current_doc_date": "01.01.2026 - укажите текущую дату документа, если не удается извлечь програмно, или false"
                             }
@@ -168,6 +170,48 @@
                                 "official_url": "https://docs.cntd.ru",
                                 "document_url": "укажите прямую ссылку на актуальную редакцию в правовой системе, если GISP_url ведёт на карточку"
                             }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "region_name": "Белгородская область",
+            "measures": [
+                {
+                    "measure_id": "9035447",
+                    "documents": [
+                        {
+                            "GISP_url": "https://gisp.gov.ru/nmp/upload/docs/12d77653f87e665d6363ebdb8cac194ceb064e3a3f50d9fc0b25769af49527a1.pdf",
+                            "scenario": "FRP_offline_update_GISP",
+                            "params": {
+                                "official_url": "https://bod.frprf.ru/public/documents/standart-fonda-usloviya-finansirovaniya-proektov-po-programme-proekty-razvitiya",
+                                "target_words": "FALSE",
+                                "current_doc_date": "FALSE"
+                            }
+                        },
+                        {
+                            "GISP_url": "https://gisp.gov.ru/nmp/upload/docs/98bee02b3ace453b640b9dc8239504668c914c8062fd1008106aec39fbf312ce.pdf",
+                            "scenario": "FRP_offline_update_GISP",
+                            "params": {
+                                "official_url": "https://bod.frprf.ru/public/documents/perechen-dokumentov-chek-list-na-zaem-po-proektam-razvitiya-i-drugim-programmam",
+                                "target_words": "FALSE",
+                                "current_doc_date": "FALSE"
+                            }
+                        },
+                        {
+                            "GISP_url": "https://gisp.gov.ru/nmp/upload/docs/a31fb016419dd1e85ff8d50797ee9a2c16262ff639e8cdb5646bbbda939109cb.pdf",
+                            "scenario": "FRP_offline_update_GISP",
+                            "params": {
+                                "official_url": "https://bod.frprf.ru/public/documents/poryadok-otbora-i-finansirovaniya-proektov",
+                                "target_words": "FALSE",
+                                "current_doc_date": "FALSE"
+                            }
+                        },
+                        {
+                            "GISP_url": "https://gisp.gov.ru/nmp/upload/docs/5c075662781740fff3a35c38ae6ccd4321aba980da18aae6b66cb8802160c137.pdf",
+                            "scenario": "untraceable_DOC",
+                            "params": {}
                         }
                     ]
                 }
@@ -321,13 +365,49 @@
                             "scenario": "legal_act_online_update",
                             "params": {
                                 "official_url": "https://base.garant.ru",
-                                "document_url": "https://www.garant.ru/products/ipo/prime/doc/71466218/"
+                                "document_url": "https://base.garant.ru/71566218/"
                             }
                         },
                         {
                             "GISP_url": "https://gisp.gov.ru/nmp/upload/docs/03bcf9e88b09f5c33fae2e858206ac4e2517afcc47b26a0a358179dac20ef6aa.pdf",
                             "scenario": "backlog_scenario_DOC",
                             "params": {}
+                        }
+                    ]
+                },
+                {
+                    "measure_id": "12446945",
+                    "documents": [
+                         {
+                            "GISP_url": "https://gisp.gov.ru/nmp/upload/docs/d9e7cd09467cb2b68725cf39c7016c453bb9b1e7bdaf7f52eeb1a78dca7d639b.pdf",
+                            "scenario": "untraceable_DOC",
+                            "params": {}
+                        },
+                        {
+                            "GISP_url": "https://www.economy.gov.ru/material/file/172bbcafd00605246f9db6834d7a7461/Passport_NP.pdf",
+                            "scenario": "backlog_scenario_DOC",
+                            "params": {}
+                        },
+                        {
+                            "GISP_url": "https://www.economy.gov.ru/material/file/1271d4bdbe011571370462673506e250/28122018_748.pdf",
+                            "scenario": "legal_act_offline_update_Link_DOC",
+                            "params": {
+                                "official_url": "https://docs.cntd.ru",
+                                "document_url": "https://docs.cntd.ru/document/552128236",
+                                "target_url": "https://docs.cntd.ru/document/552128236?ysclid=mxbwi2fe97333473277",
+                                "target_words": "FALSE",
+                                "current_doc_date": "false"
+                            }
+                        },
+                        {
+                            "GISP_url": "http://frp74.ru/about/files/Региональная%20программа%20ФРПЧОПТ-001.pdf",
+                            "scenario": "untraceable_DOC",
+                            "params": {
+                                "target_url": "??????????????????  - укажите полный путь до страницы, на которой размещен документ",
+                                "target_words": "укажите ключевую фразу для поиска или FALSE, если название документа в ГИСП соответствует названию документа на странице сайта",
+                                "current_doc_date": "01.01.2026 - укажите текущую дату документа, если не удается извлечь програмно, или false"
+                            },
+                            "comment": "Заменить. Назначить сценарий other_act_offline_update_Link_DOC"
                         }
                     ]
                 }

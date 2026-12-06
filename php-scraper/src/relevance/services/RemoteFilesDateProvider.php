@@ -246,6 +246,8 @@ final class RemoteFilesDateProvider
             return $this->error("Не удалось переместить файл {$chosen['file_path']} в папку меры");
         }
 
+        $this->saveDocumentText($measureId, $gispUrl, (string) ($chosen['text'] ?? ''));
+
         // ШАГ 4. Запись в documents: save() + updateExtractedDate().
         // save() не принимает extracted_date (его обычно пишет
         // DateExtractorService из gisp-модуля). В этом сценарии
@@ -375,6 +377,8 @@ final class RemoteFilesDateProvider
         if ($targetPath === null) {
             return $this->error("Не удалось переместить файл {$chosen['file_path']} в папку меры");
         }
+
+        $this->saveDocumentText($measureId, $gispUrl, (string) ($chosen['text'] ?? ''));
 
         $finalFilename = basename($targetPath);
 
@@ -524,6 +528,7 @@ final class RemoteFilesDateProvider
                 'file_path' => $best['file_path'],
                 'date' => $best['date'],
                 'source_url' => $downloaded[$best['file_path']],
+                'text' => (string) ($best['text'] ?? ''),
             ];
         }
 
@@ -539,6 +544,7 @@ final class RemoteFilesDateProvider
             'file_path' => $firstPath,
             'date' => null,
             'source_url' => $downloaded[$firstPath],
+            'text' => '',
         ];
     }
 
@@ -587,6 +593,36 @@ final class RemoteFilesDateProvider
         FileHelper::cleanDirectory($this->tempPath . '/' . $measureId);
 
         return $targetPath;
+    }
+
+    /**
+     * Сохраняет извлечённый текст документа в document_contents.
+     *
+     * Одна запись на документ (upsert по document_id). Ошибка записи
+     * не отменяет проверку: файл уже скачан и обработан.
+     *
+     * @param string $measureId ID меры в ГИСП.
+     * @param string $gispUrl   URL документа из карточки ГИСП.
+     * @param string $text      Извлечённый текст.
+     * @return void
+     */
+    private function saveDocumentText(string $measureId, string $gispUrl, string $text): void
+    {
+        if ($text === '') {
+            return;
+        }
+
+        try {
+            $documentId = $this->documentRepository->findIdByGispUrl($measureId, $gispUrl);
+            if ($documentId !== null) {
+                $this->documentRepository->saveDocumentContent($documentId, $text);
+            }
+        } catch (Throwable $e) {
+            Logger::log(
+                "RemoteFilesDateProvider: ошибка записи document_contents "
+                    . "для меры {$measureId}: " . $e->getMessage()
+            );
+        }
     }
 
     /**

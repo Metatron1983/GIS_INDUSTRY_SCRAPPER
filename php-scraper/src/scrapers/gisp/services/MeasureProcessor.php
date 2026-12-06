@@ -106,7 +106,7 @@ class MeasureProcessor implements MeasureProcessorInterface
      */
     private const DOWNLOADABLE_SCENARIOS = [
         'FRP_online_update',
-        // 'FRP_offline_update_GISP',          // парсер не реализован
+        'FRP_offline_update_GISP',
         // 'FRP_offline_update_Link_DOC',      // парсер не реализован
         'legal_act_offline_update_GISP',
         // 'legal_act_offline_update_Link_DOC', // парсер не реализован

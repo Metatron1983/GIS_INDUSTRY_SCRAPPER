@@ -166,13 +166,24 @@ final class LegalSystemDateProvider
             );
         }
 
+        // Статус детектора передаём наружу: он сильнее сравнения дат.
+        // Документ, который утратил силу или отменён, не может считаться
+        // актуальным, даже если даты совпали.
+        $status = $onlineResult->status;
+        $comment = $onlineResult->comment;
         $date = $onlineResult->dateFromTarget;
-        if ($date === null) {
+
+        // Дата не извлечена, а документ действует — ошибка, как раньше.
+        // Если документ не действует, дата не обязательна: решение
+        // принимает оркестратор сценария по статусу.
+        if ($date === null && $status === DocumentRelevanceResult::STATUS_ACTUAL) {
             return new LegalSystemDateResult(
                 date: null,
                 textContent: null,
                 sourceUrl: null,
                 errorComment: 'Дата актуальной редакции из правовой системы не извлечена',
+                status: $status,
+                comment: $comment,
             );
         }
 
@@ -181,6 +192,8 @@ final class LegalSystemDateProvider
             textContent: $onlineResult->textContent,
             sourceUrl: $documentUrl,
             errorComment: null,
+            status: $status,
+            comment: $comment,
         );
     }
 }

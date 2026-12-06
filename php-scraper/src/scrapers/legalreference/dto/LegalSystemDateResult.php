@@ -27,11 +27,16 @@ final class LegalSystemDateResult
      * @param string|null $textContent  Текст эталонной редакции для LLM или null, если не извлечён.
      * @param string|null $sourceUrl    URL правовой системы, из которого получены данные, или null.
      * @param string|null $errorComment Причина ошибки, если дата не получена; null при успехе.
+     * @param string|null $status       Статус документа по детектору правовой системы
+     *                                  (см. константы DocumentRelevanceResult) или null.
+     * @param string|null $comment      Комментарий детектора (например, «Документ утратил силу») или null.
      */
     public function __construct(
         public readonly ?string $date,
         public readonly ?string $textContent,
         public readonly ?string $sourceUrl,
         public readonly ?string $errorComment,
+        public readonly ?string $status = null,
+        public readonly ?string $comment = null,
     ) {}
 }

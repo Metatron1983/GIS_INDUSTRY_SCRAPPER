@@ -11,8 +11,11 @@ namespace GispScraper\relevance;
  * ещё не реализован), фабрика выбрасывает InvalidArgumentException
  * с понятным сообщением.
  *
- * На текущем этапе реализованы пять сценариев:
+ * На текущем этапе реализованы семь сценариев:
  *   - FRP_online_update;
+ *   - FRP_offline_update_GISP (композиция A + B′ + D:
+ *     ExtractedDateProvider, DirectFileDateProvider в режиме
+ *     resolveFromOtherSite(), RelevanceResultBuilder);
  *   - legal_act_online_update (Консультант, Гарант, Кодекс,
  *     pravo.gov.ru — выбор по домену URL через LegalSystemDetector);
  *   - legal_act_offline_update_GISP (композиция A + C + D:
@@ -21,6 +24,10 @@ namespace GispScraper\relevance;
  *   - legal_act_offline_update_Link (композиция B + C + D:
  *     RemoteFilesDateProvider, LegalSystemDateProvider,
  *     RelevanceResultBuilder);
+ *   - legal_act_offline_update_Link_DOC (композиция B′ + эталон + D:
+ *     DirectFileDateProvider; эталон — LegalSystemDateProvider, если
+ *     заполнен params.document_url, иначе RemoteFilesDateProvider в
+ *     режиме resolveFromOtherSite(); RelevanceResultBuilder);
  *   - other_act_offline_update_GISP (композиция A + B + сравнение
  *     содержимого + D: ExtractedDateProvider, RemoteFilesDateProvider
  *     в режиме resolveFromOtherSite(), DocumentsContentComparator,
@@ -59,6 +66,7 @@ use GispScraper\helpers\selenium\PageLoader;
 use GispScraper\relevance\interfaces\ParserFactoryInterface;
 use GispScraper\relevance\interfaces\ParserInterface;
 use GispScraper\relevance\repositories\OtherSitesDocumentsRepository;
+use GispScraper\relevance\services\DirectFileDateProvider;
 use GispScraper\relevance\services\ExtractedDateProvider;
 use GispScraper\relevance\services\DocumentsContentComparator;
 use GispScraper\relevance\services\FileDateResolver;
@@ -66,6 +74,7 @@ use GispScraper\relevance\services\FileLinkCollector;
 use GispScraper\relevance\services\RelevanceResultBuilder;
 use GispScraper\relevance\services\RemoteFilesDateProvider;
 use GispScraper\relevance\services\WebPageFetcher;
+use GispScraper\scrapers\frp\parsers\FRPOfflineUpdateGispParser;
 use GispScraper\scrapers\frp\parsers\FRPOnlineUpdateParser;
 use GispScraper\scrapers\gisp\repositories\DocumentRepository;
 
@@ -95,6 +104,7 @@ use GispScraper\scrapers\legalreference\parsers\pravo\loaders\PravoPage;
 
 use GispScraper\scrapers\legalreference\parsers\offline_update_gisp\LegalActOfflineUpdateGispParser;
 use GispScraper\scrapers\legalreference\parsers\offline_update_link\LegalActOfflineUpdateLinkParser;
+use GispScraper\scrapers\legalreference\parsers\offline_update_link_doc\LegalActOfflineUpdateLinkDocParser;
 use GispScraper\scrapers\generic\parsers\other_act_offline_update_gisp\OtherActOfflineUpdateGispParser;
 
 use GispScraper\scrapers\legalreference\services\LegalSystemDateProvider;
@@ -187,9 +197,11 @@ final class ParserFactory implements ParserFactoryInterface
     {
         return match ($scenario) {
             'FRP_online_update' => $this->createFrpOnlineUpdateParser(),
+            'FRP_offline_update_GISP' => $this->createFrpOfflineUpdateGispParser(),
             'legal_act_online_update' => $this->createLegalActOnlineUpdateParser($documentConfig),
             'legal_act_offline_update_GISP' => $this->createLegalActOfflineUpdateGispParser(),
             'legal_act_offline_update_Link' => $this->createLegalActOfflineUpdateLinkParser(),
+            'legal_act_offline_update_Link_DOC' => $this->createLegalActOfflineUpdateLinkDocParser(),
             'other_act_offline_update_GISP' => $this->createOtherActOfflineUpdateGispParser(),
             default => $this->createRegionalOrThrow($scenario, $documentConfig),
         };
@@ -205,6 +217,28 @@ final class ParserFactory implements ParserFactoryInterface
         return new FRPOnlineUpdateParser(
             $this->fileTextReader,
             $this->dateExtractor,
+        );
+    }
+
+    /**
+     * Собирает FRPOfflineUpdateGispParser.
+     *
+     * Композиция A + B′ + D:
+     *   - ExtractedDateProvider — дата файла ГИСП из cardDocument;
+     *   - DirectFileDateProvider в режиме resolveFromOtherSite() —
+     *     файл по прямой ссылке params.official_url и его дата,
+     *     запись в other_sites_documents;
+     *   - RelevanceResultBuilder — сравнение двух дат и DTO.
+     *
+     * @return FRPOfflineUpdateGispParser
+     */
+    private function createFrpOfflineUpdateGispParser(): FRPOfflineUpdateGispParser
+    {
+        return new FRPOfflineUpdateGispParser(
+            new ExtractedDateProvider(),
+            $this->createDirectFileDateProvider(),
+            new RelevanceResultBuilder(),
+            $this->fileTextReader,
         );
     }
 
@@ -288,6 +322,31 @@ final class ParserFactory implements ParserFactoryInterface
     }
 
     /**
+     * Собирает LegalActOfflineUpdateLinkDocParser.
+     *
+     * Композиция B′ + эталон + D:
+     *   - DirectFileDateProvider — файл по GISP_url и его дата;
+     *   - LegalSystemDateProvider — эталон из правовой системы, если
+     *     params.document_url заполнен (дата, статус, текст);
+     *   - RemoteFilesDateProvider в режиме resolveFromOtherSite() —
+     *     файлы с целевой страницы, если document_url пуст;
+     *   - RelevanceResultBuilder — сравнение дат и DTO.
+     *
+     * @return LegalActOfflineUpdateLinkDocParser
+     */
+    private function createLegalActOfflineUpdateLinkDocParser(): LegalActOfflineUpdateLinkDocParser
+    {
+        return new LegalActOfflineUpdateLinkDocParser(
+            $this->createDirectFileDateProvider(),
+            $this->createRemoteFilesDateProvider(),
+            $this->createLegalSystemDateProvider(),
+            $this->dateExtractor,
+            $this->fileTextReader,
+            new RelevanceResultBuilder(),
+        );
+    }
+
+    /**
      * Собирает OtherActOfflineUpdateGispParser.
      *
      * Композиция A + B + сравнение содержимого + D:
@@ -329,6 +388,31 @@ final class ParserFactory implements ParserFactoryInterface
             $this->documentRepository,
             $this->otherSitesDocumentsRepository,
             $this->documentValidator,
+            $this->documentsPath,
+            $this->tempPath,
+            $this->folderPermissions,
+        );
+    }
+
+    /**
+     * Собирает DirectFileDateProvider (подмодель B′).
+     *
+     * B′ скачивает файл по прямой ссылке без загрузки страницы и
+     * сбора ссылок: resolveGispFile() — файл по GISP_url для
+     * сценариев *_Link_DOC, resolveFromOtherSite() — файл на сайте
+     * первоисточника (FRP_offline_update_GISP).
+     *
+     * @return DirectFileDateProvider
+     */
+    private function createDirectFileDateProvider(): DirectFileDateProvider
+    {
+        return new DirectFileDateProvider(
+            $this->fileDownloader,
+            new FileDateResolver($this->fileTextReader, $this->dateExtractor),
+            $this->documentValidator,
+            new LegalFileNamer($this->fileNameSanitizer),
+            $this->documentRepository,
+            $this->otherSitesDocumentsRepository,
             $this->documentsPath,
             $this->tempPath,
             $this->folderPermissions,

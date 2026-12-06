@@ -38,6 +38,11 @@ class DateExtractor
         'сохран',
         'экспорт',
         'вступает в силу',
+        'введен в действие',
+        'введена в действие',
+        'введено в действие',
+        'введены в действие',
+        'вводится в действие',
         'актуально на',
         'сформирован',
         'изменен',
@@ -53,6 +58,51 @@ class DateExtractor
      * Радиус контекстного поиска (символов).
      */
     private const CONTEXT_RADIUS = 50;
+
+    /**
+     * Сколько символов с начала текста считается шапкой документа
+     * при поиске даты редакции.
+     */
+    private const EDITION_HEAD_LIMIT = 2000;
+
+    /**
+     * Окно поиска даты после фразы-якоря (символов).
+     */
+    private const EDITION_WINDOW = 150;
+
+    /**
+     * Фразы-якоря для даты редакции, в порядке приоритета.
+     */
+    private const EDITION_ANCHORS = [
+        'с изменениями на',
+        'в ред.',
+        'изменяющих документов',
+    ];
+
+    /**
+     * Слова-якоря типа документа для шапок без «от»: дата может стоять
+     * сразу после типа («ПРИКАЗ 28 декабря 2018 г.», «ПОСТАНОВЛЕНИЕ …»).
+     */
+    private const DOC_TYPE_ANCHORS = [
+        'ПРИКАЗ',
+        'ПОСТАНОВЛЕНИЕ',
+        'РАСПОРЯЖЕНИЕ',
+        'УКАЗ',
+        'ПРИКАЗАНИЕ',
+    ];
+
+    /**
+     * Зона шапки, в которой ищутся слова-якоря типа документа
+     * (символов от начала текста).
+     */
+    private const DOC_TYPE_ZONE = 700;
+
+    /**
+     * Шаблон даты со словесным названием месяца.
+     */
+    private const WORD_DATE_PATTERN = '/[«"]?(\d{1,2})[»"]?\s+'
+        . '(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)'
+        . '\s+(\d{4})(?:\s+г\.?)?/u';
 
     /**
      * Максимальный допустимый год.
@@ -85,6 +135,246 @@ class DateExtractor
         if (!empty($allDates)) {
             sort($allDates);
             return end($allDates); // самая поздняя
+        }
+
+        return null;
+    }
+
+    /**
+     * Извлекает дату редакции документа.
+     *
+     * В отличие от extractFromText() не берёт самую позднюю дату по
+     * всему тексту, а ищет фразу-якорь и берёт дату рядом с ней.
+     * Приоритет якорей:
+     *   1. «с изменениями на» — дата действующей редакции НПА;
+     *   2. «в ред.» и «изменяющих документов» — даты редакций и
+     *      изменяющих документов, берётся максимальная;
+     *   3. «УТВЕРЖДЕН …» — дата утверждения из шапки (стандарты,
+     *      уставы);
+     *   4. тип документа — ПРИКАЗ, ПОСТАНОВЛЕНИЕ, РАСПОРЯЖЕНИЕ,
+     *      УКАЗ, ПРИКАЗАНИЕ: дата может стоять сразу после слова, без
+     *      «от» («ПРИКАЗ 28 декабря 2018 г.»); ищется в начале шапки;
+     *   5. «от <дата>» — дата документа из шапки (например,
+     *      «от 31 декабря 2013 года N 1190»).
+     *
+     * Правила 4 и 5 применяются только если в шапке нет признаков
+     * изменений.
+     *
+     * Если признаков изменений нет и якоря 4–5 не найдены, берётся
+     * самая поздняя дата текста (после отсева служебных) — это
+     * резерв для сканов и документов без шапки.
+     *
+     * Якоря 1–4 ищутся только в шапке — первых EDITION_HEAD_LIMIT
+     * символах текста. По всему тексту они не ищутся: «в ред.» в
+     * теле документа часто относится к другому закону.
+     *
+     * Признаки изменений для правил 4–5 проверяются по шапке:
+     * «в ред.», «изменяющих документов», «с изменениями». По всему
+     * тексту они не проверяются: упоминания чужих редакций в теле
+     * глушили дату документа (пример — приказ 748 от 28.12.2018).
+     * Если признаки есть в шапке, дата документа не используется —
+     * иначе вместо редакции получилась бы дата принятия.
+     *
+     * Даты вступления в силу («введен в действие с», «вступает в
+     * силу с», «действует с») датой редакции не считаются: у
+     * большого закона разные части могут вступать в силу в разные
+     * даты.
+     *
+     * Если ни один якорь не найден — возвращает null. Оркестратор
+     * сценария сам решает, что делать с неизвестной датой; тихая
+     * подстановка максимума запрещена.
+     *
+     * @param string $text Текст документа.
+     * @return string|null Дата в формате Y-m-d или null, если дата редакции не найдена.
+     */
+    public function extractEditionDate(string $text): ?string
+    {
+        if (trim($text) === '') {
+            return null;
+        }
+
+        $head = mb_substr($text, 0, self::EDITION_HEAD_LIMIT);
+
+        $date = $this->findLatestDateAfterAnchors($head, self::EDITION_ANCHORS);
+        if ($date !== null) {
+            return $date;
+        }
+
+        $date = $this->findDateAfterAnchor($head, 'УТВЕРЖДЕН');
+        if ($date !== null) {
+            return $date;
+        }
+
+        if ($this->hasAmendmentMarkers($head)) {
+            return null;
+        }
+
+        // Шапка без «от»: дата сразу после типа документа.
+        $date = $this->findHeaderDocumentDate($head);
+        if ($date !== null) {
+            return $date;
+        }
+
+        $date = $this->findDateAfterAnchor($head, 'от ');
+        if ($date !== null) {
+            return $date;
+        }
+
+        // Последний резерв: документ без признаков изменений и без
+        // якоря в шапке (например, скан, где OCR не дал «от») —
+        // берём самую позднюю дату текста после отсева служебных.
+        return $this->extractFromText($text);
+    }
+
+    /**
+     * Ищет максимальную дату после всех вхождений якорей.
+     *
+     * @param string   $text    Шапка документа.
+     * @param string[] $anchors Фразы-якоря.
+     * @return string|null Дата в формате Y-m-d или null.
+     */
+    private function findLatestDateAfterAnchors(string $text, array $anchors): ?string
+    {
+        $best = null;
+
+        foreach ($anchors as $anchor) {
+            $offset = 0;
+            while (($position = mb_stripos($text, $anchor, $offset)) !== false) {
+                $window = mb_substr(
+                    $text,
+                    $position + mb_strlen($anchor),
+                    self::EDITION_WINDOW
+                );
+                $date = $this->findFirstDate($window);
+                if ($date !== null && ($best === null || $date > $best)) {
+                    $best = $date;
+                }
+
+                $offset = $position + mb_strlen($anchor);
+            }
+        }
+
+        return $best;
+    }
+
+    /**
+     * Проверяет, есть ли в шапке признаки изменений документа.
+     *
+     * @param string $head Шапка документа.
+     * @return bool true — документ менялся, дата из шапки ненадёжна.
+     */
+    private function hasAmendmentMarkers(string $head): bool
+    {
+        foreach (['в ред.', 'изменяющих документов', 'с изменениями'] as $marker) {
+            if (mb_stripos($head, $marker) !== false) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Ищет дату документа в шапке там, где она стоит без «от».
+     *
+     * Тип документа (ПРИКАЗ, ПОСТАНОВЛЕНИЕ, РАСПОРЯЖЕНИЕ, УКАЗ,
+     * ПРИКАЗАНИЕ) ищется отдельным словом в начале шапки. Берётся
+     * самое раннее вхождение — это шапка документа, а не упоминание
+     * в преамбуле. После слова дата ищется в окне EDITION_WINDOW.
+     *
+     * @param string $head Шапка документа.
+     * @return string|null Дата в формате Y-m-d или null.
+     */
+    private function findHeaderDocumentDate(string $head): ?string
+    {
+        $zone = mb_substr($head, 0, self::DOC_TYPE_ZONE);
+
+        $bestPos = null;
+        $bestWord = '';
+
+        foreach (self::DOC_TYPE_ANCHORS as $anchor) {
+            $pattern = '/(?<![\p{L}])' . preg_quote($anchor, '/') . '(?![\p{L}])/iu';
+            if (!preg_match($pattern, $zone, $matches, PREG_OFFSET_CAPTURE)) {
+                continue;
+            }
+
+            $pos = $matches[0][1];
+            if ($bestPos === null || $pos < $bestPos) {
+                $bestPos = $pos;
+                $bestWord = $matches[0][0];
+            }
+        }
+
+        if ($bestPos === null) {
+            return null;
+        }
+
+        $charPos = mb_strlen(substr($zone, 0, $bestPos));
+        $window = mb_substr($zone, $charPos + mb_strlen($bestWord), self::EDITION_WINDOW);
+
+        return $this->findFirstDate($window);
+    }
+
+    /**
+     * Ищет первую дату в окне после фразы-якоря.
+     *
+     * @param string $head   Шапка документа.
+     * @param string $anchor Фраза-якорь.
+     * @return string|null Дата в формате Y-m-d или null.
+     */
+    private function findDateAfterAnchor(string $head, string $anchor): ?string
+    {
+        $position = mb_stripos($head, $anchor);
+        if ($position === false) {
+            return null;
+        }
+
+        $window = mb_substr(
+            $head,
+            $position + mb_strlen($anchor),
+            self::EDITION_WINDOW
+        );
+
+        return $this->findFirstDate($window);
+    }
+
+    /**
+     * Возвращает самую раннюю дату во фрагменте текста.
+     *
+     * Нужен именно первый по позиции, а не максимальный: после
+     * «с изменениями на 26.06.2026» в окне может оказаться дата
+     * вступления в силу, и максимум выбрал бы её.
+     *
+     * @param string $text Фрагмент текста.
+     * @return string|null Дата в формате Y-m-d или null.
+     */
+    private function findFirstDate(string $text): ?string
+    {
+        $candidates = [];
+
+        foreach (self::DATE_PATTERNS as $pattern) {
+            if (preg_match_all($pattern, $text, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) {
+                foreach ($matches as $match) {
+                    $candidates[] = [$match[0][1], $match[0][0]];
+                }
+            }
+        }
+
+        if (preg_match_all(self::WORD_DATE_PATTERN, $text, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) {
+            foreach ($matches as $match) {
+                $candidates[] = [$match[0][1], $match[0][0]];
+            }
+        }
+
+        usort($candidates, function (array $a, array $b): int {
+            return $a[0] <=> $b[0];
+        });
+
+        foreach ($candidates as $candidate) {
+            $date = $this->extractFromText($candidate[1]);
+            if ($date !== null) {
+                return $date;
+            }
         }
 
         return null;
@@ -136,9 +426,7 @@ class DateExtractor
             'ноября' => '11',
             'декабря' => '12'
         ];
-        $monthsPattern = implode('|', array_keys($months));
-        $pattern = "/[«\"]?(\d{1,2})[»\"]?\s+({$monthsPattern})\s+(\d{4})(?:\s+г\.?)?/u";
-        if (preg_match_all($pattern, $text, $matches, PREG_SET_ORDER)) {
+        if (preg_match_all(self::WORD_DATE_PATTERN, $text, $matches, PREG_SET_ORDER)) {
             foreach ($matches as $match) {
                 $day = str_pad($match[1], 2, '0', STR_PAD_LEFT);
                 $month = $months[$match[2]];
