@@ -69,6 +69,9 @@ use GispScraper\helpers\selenium\PageLoader;
 use GispScraper\relevance\interfaces\ParserFactoryInterface;
 use GispScraper\relevance\interfaces\ParserInterface;
 use GispScraper\relevance\repositories\OtherSitesDocumentsRepository;
+use GispScraper\relevance\scenarios\FileValueProvider;
+use GispScraper\relevance\scenarios\PageValueProvider;
+use GispScraper\relevance\scenarios\ScenarioFlow;
 use GispScraper\relevance\services\DirectFileDateProvider;
 use GispScraper\relevance\services\DocumentValueResolver;
 use GispScraper\relevance\services\ExtractedDateProvider;
@@ -396,11 +399,13 @@ final class ParserFactory implements ParserFactoryInterface
     private function createOtherActOfflineUpdateLinkDocParser(): OtherActOfflineUpdateLinkDocParser
     {
         return new OtherActOfflineUpdateLinkDocParser(
-            $this->createDirectFileDateProvider(),
-            $this->createRemoteFilesDateProvider(),
-            $this->dateExtractor,
-            $this->fileTextReader,
-            new RelevanceResultBuilder(),
+            new ScenarioFlow(
+                new FileValueProvider($this->createDirectFileDateProvider(), $this->dateExtractor),
+                new PageValueProvider($this->createRemoteFilesDateProvider()),
+                new RelevanceResultBuilder(),
+                $this->fileTextReader,
+                $this->dateExtractor,
+            )
         );
     }
 
