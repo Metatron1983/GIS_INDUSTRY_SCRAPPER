@@ -71,6 +71,14 @@ class DateExtractor
     private const EDITION_WINDOW = 150;
 
     /**
+     * Окно поиска дат после фразы «с изменениями» (символов).
+     *
+     * Шире EDITION_WINDOW: в шапке устава перечислены протоколы
+     * изменений, и дата последнего стоит дальше 150 символов.
+     */
+    private const AMENDMENT_WINDOW = 400;
+
+    /**
      * Фразы-якоря для даты редакции, в порядке приоритета.
      */
     private const EDITION_ANCHORS = [
@@ -200,6 +208,21 @@ class DateExtractor
             return $date;
         }
 
+        // «с изменениями и дополнениями, утвержденными …» — не «на»:
+        // в шапке перечислены протоколы изменений, берётся последняя
+        // дата перечня, а не дата утверждения документа.
+        $date = $this->findLatestDateAfterAmendmentPhrase($head);
+        if ($date !== null) {
+            return $date;
+        }
+
+        // «Редакция 8.0 от …» — номер редакции важнее даты утверждения:
+        // сначала дата рядом с номером редакции.
+        $date = $this->findDateAfterEditionNumber($head);
+        if ($date !== null) {
+            return $date;
+        }
+
         $date = $this->findDateAfterAnchor($head, 'УТВЕРЖДЕН');
         if ($date !== null) {
             return $date;
@@ -218,6 +241,13 @@ class DateExtractor
         $date = $this->findDateAfterAnchor($head, 'от ');
         if ($date !== null) {
             return $date;
+        }
+
+        // Номер редакции без даты: дату приказа не берём и в резерв
+        // (максимальная дата текста) не уходим — значение документа
+        // определяется как номер редакции.
+        if ($this->getVersion($head) !== null) {
+            return null;
         }
 
         // Последний резерв: документ без признаков изменений и без
@@ -255,6 +285,109 @@ class DateExtractor
         }
 
         return $best;
+    }
+
+    /**
+     * Ищет максимальную дату после фразы «с изменениями» (без «на»).
+     *
+     * Устав утверждён приказом от 09.03.2016, а ниже в шапке стоит
+     * «с изменениями и дополнениями, утверждёнными Протоколом
+     * заседания Наблюдательного Совета от 08.02.2017 № 4, от
+     * 22.08.2018 № 13, от 26.12.2019 № 17». Датой документа является
+     * последняя дата перечня — 26.12.2019. Поэтому берётся максимум
+     * в широком окне, а не первая дата после фразы.
+     *
+     * Вхождения «с изменениями на <дата>» пропускаются: их
+     * обрабатывает правило EDITION_ANCHORS (там нужна первая дата).
+     *
+     * @param string $head Шапка документа.
+     * @return string|null Максимальная дата или null.
+     */
+    private function findLatestDateAfterAmendmentPhrase(string $head): ?string
+    {
+        $anchor = 'с изменениями';
+        $offset = 0;
+        $best = null;
+
+        while (($position = mb_stripos($head, $anchor, $offset)) !== false) {
+            $offset = $position + mb_strlen($anchor);
+            $after = mb_substr($head, $offset, 4);
+
+            if (str_starts_with($after, ' на')) {
+                continue;
+            }
+
+            $window = mb_substr($head, $offset, self::AMENDMENT_WINDOW);
+            $date = $this->findLatestDate($window);
+            if ($date !== null && ($best === null || $date > $best)) {
+                $best = $date;
+            }
+        }
+
+        return $best;
+    }
+
+    /**
+     * Ищет дату рядом с номером редакции («Редакция 8.0 от …»).
+     *
+     * Номер редакции важнее даты утверждения: у документа может быть
+     * несколько редакций, и дата утверждения относится к первой.
+     * Номер без даты рядом ничего не даёт — управление уходит дальше,
+     * к якорю «УТВЕРЖДЕН».
+     *
+     * @param string $head Шапка документа.
+     * @return string|null Дата после номера редакции или null.
+     */
+    private function findDateAfterEditionNumber(string $head): ?string
+    {
+        $pattern = '/(?:редакци\w*|верси\w*)\s*[№#]?\s*\d+(?:[.,]\d+)*/iu';
+
+        if (!preg_match_all($pattern, $head, $matches, PREG_OFFSET_CAPTURE)) {
+            return null;
+        }
+
+        $best = null;
+        foreach ($matches[0] as $match) {
+            $charOffset = mb_strlen(substr($head, 0, (int) $match[1]));
+            $window = mb_substr(
+                $head,
+                $charOffset + mb_strlen((string) $match[0]),
+                self::EDITION_WINDOW
+            );
+            $date = $this->findFirstDate($window);
+            if ($date !== null && ($best === null || $date > $best)) {
+                $best = $date;
+            }
+        }
+
+        return $best;
+    }
+
+    /**
+     * Возвращает самую позднюю дату во фрагменте текста.
+     *
+     * В отличие от findFirstDate() берёт максимум: нужен для перечня
+     * изменений, где даты идут по возрастанию.
+     *
+     * @param string $text Фрагмент текста.
+     * @return string|null Дата в формате Y-m-d или null.
+     */
+    private function findLatestDate(string $text): ?string
+    {
+        $dates = [];
+
+        foreach (self::DATE_PATTERNS as $pattern) {
+            $dates = array_merge($dates, $this->findDatesByPattern($text, $pattern));
+        }
+        $dates = array_merge($dates, $this->findDatesByWords($text));
+
+        if ($dates === []) {
+            return null;
+        }
+
+        sort($dates);
+
+        return end($dates);
     }
 
     /**
@@ -544,6 +677,27 @@ class DateExtractor
         if (!empty($allDates)) {
             sort($allDates);
             return end($allDates);
+        }
+
+        return null;
+    }
+
+    /**
+     * Извлекает номер документа из названия («№ ФРПЧОПТ-001»).
+     *
+     * Нужен как последний шаг цепочки: когда ни даты, ни номера
+     * редакции нет ни в тексте, ни в названии, сравнивать можно
+     * только номера документов.
+     *
+     * @param string $name Название документа или имя файла.
+     * @return string|null Номер без знака «№» или null.
+     */
+    public function extractDocumentNumber(string $name): ?string
+    {
+        if (preg_match('/[№N]\s*([\p{L}\d][\p{L}\d\-.\/_]*)/u', $name, $matches)) {
+            $number = trim($matches[1], " \t\n\r\0\x0B.,;");
+
+            return $number !== '' ? $number : null;
         }
 
         return null;

@@ -66,29 +66,99 @@ final class RelevanceResultBuilder
         ?string $sourceUrl,
         ?string $textContent
     ): DocumentRelevanceResult {
-        $datesMatch = $dateFromGisp === $dateFromTarget;
+        $typeFromGisp = DocumentValueResolver::type($dateFromGisp);
+        $typeFromTarget = DocumentValueResolver::type($dateFromTarget);
 
-        $status = $datesMatch
+        // Сравнивать можно только однотипные значения: дату с датой,
+        // номер редакции с номером редакции, номер документа с номером.
+        if ($typeFromGisp !== $typeFromTarget) {
+            return new DocumentRelevanceResult(
+                measureId: $measureId,
+                documentName: $documentName,
+                gispUrl: $gispUrl,
+                scenario: $scenario,
+                dateFromGisp: $dateFromGisp,
+                dateFromTarget: $dateFromTarget,
+                status: DocumentRelevanceResult::STATUS_ERROR,
+                sourceUrl: $sourceUrl,
+                comment: "Сравнить нечем: у первичного источника — "
+                    . $this->typeLabel($typeFromGisp) . " ({$dateFromGisp}), "
+                    . 'у эталона — ' . $this->typeLabel($typeFromTarget)
+                    . " ({$dateFromTarget})",
+                textContent: $textContent,
+            );
+        }
+
+        $valuesMatch = $typeFromGisp === DocumentValueResolver::TYPE_EDITION
+            ? $this->compareEditions($dateFromGisp, $dateFromTarget) === 0
+            : $dateFromGisp === $dateFromTarget;
+
+        $status = $valuesMatch
             ? DocumentRelevanceResult::STATUS_ACTUAL
             : DocumentRelevanceResult::STATUS_OUTDATED;
 
-        $comment = $datesMatch
+        $comment = $valuesMatch
             ? null
-            : "Дата из первичного источника ({$dateFromGisp}) не совпадает "
-            . "с датой из эталона ({$dateFromTarget})";
+            : 'Значение первичного источника (' . $dateFromGisp . ') не совпадает '
+                . 'со значением эталона (' . $dateFromTarget . ')';
+
+        // Колонки значений строковые: пишем и дату, и номер редакции,
+        // и номер документа — иначе кеш и отчёт теряют значение.
+        $storedFromGisp = $dateFromGisp;
+        $storedFromTarget = $dateFromTarget;
 
         return new DocumentRelevanceResult(
             measureId: $measureId,
             documentName: $documentName,
             gispUrl: $gispUrl,
             scenario: $scenario,
-            dateFromGisp: $dateFromGisp,
-            dateFromTarget: $dateFromTarget,
+            dateFromGisp: $storedFromGisp,
+            dateFromTarget: $storedFromTarget,
             status: $status,
             sourceUrl: $sourceUrl,
             comment: $comment,
             textContent: $textContent,
         );
+    }
+
+    /**
+     * Человекочитаемый тип значения для комментария.
+     *
+     * @param string $type Тип значения.
+     * @return string
+     */
+    private function typeLabel(string $type): string
+    {
+        return match ($type) {
+            DocumentValueResolver::TYPE_DATE => 'дата',
+            DocumentValueResolver::TYPE_EDITION => 'номер редакции',
+            default => 'номер документа',
+        };
+    }
+
+    /**
+     * Сравнивает номера редакций числово: 8.0 > 5.0, 10.1 > 8.9.
+     *
+     * @param string $a Первая редакция.
+     * @param string $b Вторая редакция.
+     * @return int -1, 0 или 1.
+     */
+    private function compareEditions(string $a, string $b): int
+    {
+        $partsA = explode('.', str_replace(',', '.', $a));
+        $partsB = explode('.', str_replace(',', '.', $b));
+        $length = max(count($partsA), count($partsB));
+
+        for ($i = 0; $i < $length; $i++) {
+            $numberA = (int) ($partsA[$i] ?? 0);
+            $numberB = (int) ($partsB[$i] ?? 0);
+
+            if ($numberA !== $numberB) {
+                return $numberA <=> $numberB;
+            }
+        }
+
+        return 0;
     }
 
     /**

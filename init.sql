@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS documents (
     file_path VARCHAR(500),                            -- Путь к сохранённому файлу на диске
     file_hash VARCHAR(64),                             -- SHA256-хеш файла (для контроля целостности)
     download_error TEXT,                               -- Текст ошибки, если скачивание не удалось
-    extracted_date DATE NULL,                          -- Извлечённая из документа дата (если найдена)
+    extracted_date VARCHAR(64) NULL,                   -- Значение документа: дата (ГГГГ-ММ-ДД), номер редакции или номер документа
     full_title TEXT NULL,                              -- Полное название документа (из атрибута title)
     downloaded_at DATETIME DEFAULT CURRENT_TIMESTAMP,  -- Дата и время скачивания
     FOREIGN KEY (measure_id) REFERENCES measures(measure_id) ON DELETE CASCADE,
@@ -113,8 +113,8 @@ CREATE TABLE IF NOT EXISTS document_relevance (
     document_name VARCHAR(500),                        -- Название документа (для отчёта)
     gisp_url VARCHAR(500),                             -- Ссылка на документ в ГИСП или на внешний источник
     scenario VARCHAR(100),                             -- Использованный сценарий проверки
-    date_from_gisp DATE NULL,                          -- Дата, извлечённая из документа в ГИСП
-    date_from_target DATE NULL,                        -- Дата, извлечённая из актуального источника
+    date_from_gisp VARCHAR(64) NULL,                   -- Значение первичного источника: дата (ГГГГ-ММ-ДД), номер редакции или номер документа
+    date_from_target VARCHAR(64) NULL,                 -- Значение эталона: дата (ГГГГ-ММ-ДД), номер редакции или номер документа
     status ENUM('актуален', 'не актуален', 'ошибка', 'пропущен') DEFAULT 'ошибка', -- Итоговый статус
     source_url VARCHAR(500),                           -- Ссылка на актуальный документ (если найден)
     comment TEXT,                                      -- Комментарий (причина ошибки или расхождения)
@@ -166,7 +166,7 @@ CREATE TABLE IF NOT EXISTS other_sites_documents (
     source_url VARCHAR(500) NOT NULL,                  -- URL файла на сайте первоисточника
     saved_filename VARCHAR(500) NULL,                  -- Имя файла в папке меры (человекочитаемое)
     file_path VARCHAR(500) NULL,                       -- Путь к сохранённому файлу на диске
-    extracted_date DATE NULL,                          -- Дата, извлечённая из этого файла (если найдена)
+    extracted_date VARCHAR(64) NULL,                   -- Значение документа: дата (ГГГГ-ММ-ДД), номер редакции или номер документа
     downloaded_at DATETIME DEFAULT CURRENT_TIMESTAMP,  -- Дата и время скачивания
     FOREIGN KEY (measure_id) REFERENCES measures(measure_id) ON DELETE CASCADE,
     UNIQUE KEY uniq_measure_gisp_url (measure_id, gisp_url) -- Один документ ГИСП — одна запись о файле с другого сайта

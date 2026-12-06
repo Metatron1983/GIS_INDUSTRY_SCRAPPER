@@ -363,7 +363,13 @@ final class RemoteFilesDateProvider
         }
 
         // ШАГ 3. Выбор файла и перенос в папку меры.
-        $chosen = $this->chooseFile($downloadResult['downloaded']);
+        $chosen = $this->chooseFile(
+            $downloadResult['downloaded'],
+            [
+                (string) ($cardDocument['full_title'] ?? ''),
+                (string) ($cardDocument['document_name'] ?? ''),
+            ]
+        );
         if ($chosen === null) {
             return $this->error('Не удалось скачать ни одного файла со страницы');
         }
@@ -381,6 +387,7 @@ final class RemoteFilesDateProvider
         $this->saveDocumentText($measureId, $gispUrl, (string) ($chosen['text'] ?? ''));
 
         $finalFilename = basename($targetPath);
+        $storedDate = $chosen['date'] !== null ? (string) $chosen['date'] : null;
 
         // ШАГ 4. Запись сведений в other_sites_documents.
         // Ошибка записи не отменяет результат проверки: файл уже
@@ -393,7 +400,7 @@ final class RemoteFilesDateProvider
                 $chosen['source_url'],
                 $finalFilename,
                 $targetPath,
-                $chosen['date']
+                $storedDate
             );
         } catch (Throwable $e) {
             Logger::log(
@@ -513,16 +520,17 @@ final class RemoteFilesDateProvider
      * сравнивают содержимое документов.
      *
      * @param array<string, string> $downloaded Карта [локальный путь => URL источника].
+     * @param array                 $names      Названия документа: полное, короткое.
      * @return array{file_path: string, date: string|null, source_url: string}|null
      *         Выбранный файл или null, если карта пуста.
      */
-    private function chooseFile(array $downloaded): ?array
+    private function chooseFile(array $downloaded, array $names = []): ?array
     {
         if ($downloaded === []) {
             return null;
         }
 
-        $best = $this->fileDateResolver->resolve(array_keys($downloaded));
+        $best = $this->fileDateResolver->resolve(array_keys($downloaded), $names);
         if ($best !== null) {
             return [
                 'file_path' => $best['file_path'],

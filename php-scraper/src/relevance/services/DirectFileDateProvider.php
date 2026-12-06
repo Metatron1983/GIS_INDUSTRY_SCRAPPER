@@ -223,18 +223,22 @@ final class DirectFileDateProvider
             return $this->error("Не удалось переместить файл {$download['path']} в папку меры");
         }
 
-        // ШАГ 4. Дата и текст из скачанного файла.
-        $resolved = $this->resolveDateAndText($targetPath);
+        // ШАГ 4. Значение и текст из скачанного файла.
+        $fullTitle = (string) ($cardDocument['full_title'] ?? '');
+        $resolved = $this->resolveDateAndText(
+            $targetPath,
+            [$fullTitle, $documentName, basename($targetPath)]
+        );
         $date = $resolved['date'];
         $this->saveDocumentText($measureId, $gispUrl, $resolved['text']);
 
         // ШАГ 5. Запись в documents: путь, имя и дата. Дата пишется
         // отдельно через updateExtractedDate(), потому что save() её
         // не принимает (её обычно пишет DateExtractorService модуля
-        // gisp, а здесь он не вызывается).
+        // gisp, а здесь он не вызывается). Номер редакции — не дата,
+        // в DATE-колонку не пишется.
         $ext = pathinfo($targetPath, PATHINFO_EXTENSION) ?: 'bin';
         $finalFilename = basename($targetPath);
-        $fullTitle = (string) ($cardDocument['full_title'] ?? '');
 
         try {
             $this->documentRepository->save(
@@ -346,11 +350,19 @@ final class DirectFileDateProvider
             return $this->error("Не удалось переместить файл {$download['path']} в папку меры");
         }
 
-        // ШАГ 4. Дата и текст из скачанного файла.
-        $resolved = $this->resolveDateAndText($targetPath);
+        // ШАГ 4. Значение и текст из скачанного файла.
+        $resolved = $this->resolveDateAndText(
+            $targetPath,
+            [
+                (string) ($cardDocument['full_title'] ?? ''),
+                (string) ($cardDocument['document_name'] ?? ''),
+                basename($targetPath),
+            ]
+        );
         $date = $resolved['date'];
         $this->saveDocumentText($measureId, $gispUrl, $resolved['text']);
         $finalFilename = basename($targetPath);
+        $storedDate = ($date !== null && DocumentValueResolver::isDate($date)) ? $date : null;
 
         // ШАГ 5. Запись сведений в other_sites_documents. Ошибка
         // записи не отменяет результат: файл уже скачан и лежит в
@@ -363,7 +375,7 @@ final class DirectFileDateProvider
                 $fileUrl,
                 $finalFilename,
                 $targetPath,
-                $date
+                $storedDate
             );
         } catch (Throwable $e) {
             Logger::log(
@@ -431,14 +443,16 @@ final class DirectFileDateProvider
     }
 
     /**
-     * Извлекает дату и текст из одного скачанного файла.
+     * Извлекает значение и текст из одного скачанного файла.
      *
      * @param string $filePath Путь к файлу.
-     * @return array{date: string|null, text: string} Дата и текст файла.
+     * @param array  $names    Названия документа: полное, короткое, имя файла.
+     * @return array{date: string|null, text: string} Значение (дата, номер редакции или номер
+     *                                                документа) и текст файла.
      */
-    private function resolveDateAndText(string $filePath): array
+    private function resolveDateAndText(string $filePath, array $names = []): array
     {
-        $resolved = $this->fileDateResolver->resolve([$filePath]);
+        $resolved = $this->fileDateResolver->resolve([$filePath], $names);
         if ($resolved === null) {
             return ['date' => null, 'text' => ''];
         }

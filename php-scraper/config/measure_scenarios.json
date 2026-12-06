@@ -331,13 +331,12 @@
                         },
                         {
                             "GISP_url": "http://jesh74cm.bget.ru/wp-content/uploads/2020/07/Устав%20АМС.pdf",
-                            "scenario": "untraceable_DOC",
+                            "scenario": "other_act_offline_update_Link_DOC",
                             "params": {
-                                "target_url": "??????????????????  - укажите полный путь до страницы, на которой размещен документ",
-                                "target_words": "укажите ключевую фразу для поиска или FALSE, если название документа в ГИСП соответствует названию документа на странице сайта",
-                                "current_doc_date": "01.01.2026 - укажите текущую дату документа, если не удается извлечь програмно, или false"
-                            },
-                            "comment": "Заменить. Назначить сценарий other_act_offline_update_Link_DOC"
+                                "target_url": "https://ica74.com/company/",
+                                "target_words": "Устав агентства",
+                                "current_doc_date": "false"
+                            }
                         },
                         {
                             "GISP_url": "https://www.garant.ru/products/ipo/prime/doc/400417175/",
@@ -401,13 +400,12 @@
                         },
                         {
                             "GISP_url": "http://frp74.ru/about/files/Региональная%20программа%20ФРПЧОПТ-001.pdf",
-                            "scenario": "untraceable_DOC",
+                            "scenario": "other_act_offline_update_Link_DOC",
                             "params": {
-                                "target_url": "??????????????????  - укажите полный путь до страницы, на которой размещен документ",
-                                "target_words": "укажите ключевую фразу для поиска или FALSE, если название документа в ГИСП соответствует названию документа на странице сайта",
-                                "current_doc_date": "01.01.2026 - укажите текущую дату документа, если не удается извлечь програмно, или false"
-                            },
-                            "comment": "Заменить. Назначить сценарий other_act_offline_update_Link_DOC"
+                                "target_url": "https://frp74.ru/regionalnaya-programma/",
+                                "target_words": "Стандарт Фонда",
+                                "current_doc_date": "false"
+                            }
                         }
                     ]
                 }
