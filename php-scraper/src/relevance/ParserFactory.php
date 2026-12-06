@@ -69,7 +69,12 @@ use GispScraper\helpers\selenium\PageLoader;
 use GispScraper\relevance\interfaces\ParserFactoryInterface;
 use GispScraper\relevance\interfaces\ParserInterface;
 use GispScraper\relevance\repositories\OtherSitesDocumentsRepository;
+use GispScraper\relevance\scenarios\CardValueProvider;
+use GispScraper\relevance\scenarios\DirectSiteValueProvider;
+use GispScraper\relevance\scenarios\EtalonChoiceProvider;
 use GispScraper\relevance\scenarios\FileValueProvider;
+use GispScraper\relevance\scenarios\LegalSystemValueProvider;
+use GispScraper\relevance\scenarios\PageSourceValueProvider;
 use GispScraper\relevance\scenarios\PageValueProvider;
 use GispScraper\relevance\scenarios\ScenarioFlow;
 use GispScraper\relevance\services\DirectFileDateProvider;
@@ -244,10 +249,13 @@ final class ParserFactory implements ParserFactoryInterface
     private function createFrpOfflineUpdateGispParser(): FRPOfflineUpdateGispParser
     {
         return new FRPOfflineUpdateGispParser(
-            new ExtractedDateProvider(),
-            $this->createDirectFileDateProvider(),
-            new RelevanceResultBuilder(),
-            $this->fileTextReader,
+            new ScenarioFlow(
+                new CardValueProvider($this->dateExtractor),
+                new DirectSiteValueProvider($this->createDirectFileDateProvider(), 'official_url', 'frp_'),
+                new RelevanceResultBuilder(),
+                $this->fileTextReader,
+                $this->dateExtractor,
+            )
         );
     }
 
@@ -301,9 +309,13 @@ final class ParserFactory implements ParserFactoryInterface
     private function createLegalActOfflineUpdateGispParser(): LegalActOfflineUpdateGispParser
     {
         return new LegalActOfflineUpdateGispParser(
-            new ExtractedDateProvider(),
-            $this->createLegalSystemDateProvider(),
-            new RelevanceResultBuilder(),
+            new ScenarioFlow(
+                new CardValueProvider($this->dateExtractor),
+                new LegalSystemValueProvider($this->createLegalSystemDateProvider()),
+                new RelevanceResultBuilder(),
+                $this->fileTextReader,
+                $this->dateExtractor,
+            )
         );
     }
 
@@ -324,9 +336,13 @@ final class ParserFactory implements ParserFactoryInterface
     private function createLegalActOfflineUpdateLinkParser(): LegalActOfflineUpdateLinkParser
     {
         return new LegalActOfflineUpdateLinkParser(
-            $this->createRemoteFilesDateProvider(),
-            $this->createLegalSystemDateProvider(),
-            new RelevanceResultBuilder(),
+            new ScenarioFlow(
+                new PageSourceValueProvider($this->createRemoteFilesDateProvider()),
+                new LegalSystemValueProvider($this->createLegalSystemDateProvider()),
+                new RelevanceResultBuilder(),
+                $this->fileTextReader,
+                $this->dateExtractor,
+            )
         );
     }
 
@@ -346,12 +362,16 @@ final class ParserFactory implements ParserFactoryInterface
     private function createLegalActOfflineUpdateLinkDocParser(): LegalActOfflineUpdateLinkDocParser
     {
         return new LegalActOfflineUpdateLinkDocParser(
-            $this->createDirectFileDateProvider(),
-            $this->createRemoteFilesDateProvider(),
-            $this->createLegalSystemDateProvider(),
-            $this->dateExtractor,
-            $this->fileTextReader,
-            new RelevanceResultBuilder(),
+            new ScenarioFlow(
+                new FileValueProvider($this->createDirectFileDateProvider(), $this->dateExtractor),
+                new EtalonChoiceProvider(
+                    new LegalSystemValueProvider($this->createLegalSystemDateProvider()),
+                    new PageValueProvider($this->createRemoteFilesDateProvider())
+                ),
+                new RelevanceResultBuilder(),
+                $this->fileTextReader,
+                $this->dateExtractor,
+            )
         );
     }
 
