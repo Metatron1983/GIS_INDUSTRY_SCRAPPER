@@ -20,7 +20,12 @@
  * config['test_measure_ids']. В режиме prod — все меры из таблицы measures.
  * Режим repair не поддерживается (отложен).
  *
- * Драйверы Selenium создаются здесь один раз и оборачиваются в
+ * Общая сборка приложения (конфиг, PDO, Guzzle-клиент, оба драйвера
+ * Selenium, Dependencies, фабрики, диспетчер, ScenarioMatcher,
+ * RelevanceChecker, MeasureSaver) выполняется в bin/assemble.php —
+ * тем же скриптом пользуется bin/app.php.
+ *
+ * Драйверы Selenium создаются в assemble.php и оборачиваются в
  * DriverHolder. Все потребители (PageLoader, HumanEmulator,
  * ParserFactory, RelevanceChecker) получают DriverHolder. При смерти
  * сессии recreate() выполняет Scraper в полном цикле (bin/app.php).
@@ -30,204 +35,23 @@
  */
 
 use GispScraper\helpers\Logger;
-use GispScraper\helpers\FileNameSanitizer;
-use GispScraper\helpers\DocumentValidator;
-use GispScraper\helpers\FileDownloader;
-use GuzzleHttp\Client;
-use GispScraper\core\DateExtractor;
-use GispScraper\core\FileTextReader;
-use GispScraper\relevance\ScenarioMatcher;
-use GispScraper\relevance\ParserFactory;
-use GispScraper\relevance\RelevanceChecker;
-use GispScraper\relevance\repositories\DocumentRelevanceRepository;
-use GispScraper\relevance\repositories\MeasureTextRepository;
-use GispScraper\relevance\repositories\OtherSitesDocumentsRepository;
-use GispScraper\scrapers\gisp\repositories\DocumentRepository;
-use GispScraper\scrapers\gisp\repositories\MeasureSaver;
-use GispScraper\helpers\selenium\DriverFactory;
-use GispScraper\helpers\selenium\DriverHolder;
-use GispScraper\helpers\selenium\PageLoader;
-use GispScraper\helpers\selenium\HumanEmulator;
-use GispScraper\scrapers\legalreference\services\LegalSystemDetector;
-use GispScraper\relevance\RegionalParserRegistry;
-use GispScraper\helpers\UrlNormalizer;
-
-require_once __DIR__ . '/../vendor/autoload.php';
 
 // Устанавливаем кодировку UTF-8 для вывода
 mb_internal_encoding('UTF-8');
 
-// Загрузка конфигурации
-$config = require __DIR__ . '/../config/config.php';
-
 // ============================================
-// СОЗДАНИЕ ЗАВИСИМОСТЕЙ
+// ОБЩАЯ СБОРКА ПРИЛОЖЕНИЯ
 // ============================================
 
-// База данных
-$db = new \PDO(
-    "mysql:host={$config['db']['host']};dbname={$config['db']['name']};charset=utf8mb4",
-    $config['db']['user'],
-    $config['db']['pass']
-);
-$db->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
+// false — Guzzle-клиент без cookie, как было до рефакторинга.
+$app = (require __DIR__ . '/assemble.php')(false);
 
-// HTTP-клиент (Guzzle)
-$client = new Client([
-    'timeout' => 30,
-    'headers' => ['User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'],
-]);
-
-// Права доступа к папкам (как в app.php)
-$folderPermissions = (str_starts_with((string) $config['folder_permissions'], '0'))
-    ? octdec((string) $config['folder_permissions'])
-    : (int) $config['folder_permissions'];
-
-// Общие зависимости парсеров relevance.
-// DocumentValidator — утилита без состояния и зависимостей:
-// определение расширения по Content-Type и magic bytes. Guzzle-клиент
-// в него больше не передаётся: HEAD-проверка удалена.
-$fileTextReader = new FileTextReader();
-$dateExtractor = new DateExtractor();
-$fileNameSanitizer = new FileNameSanitizer();
-$validator = new DocumentValidator();
-$fileDownloader = new FileDownloader($client, (int)$config['http']['timeout']);
-$documentRepository = new DocumentRepository($db);
-
-// Selenium: драйвер, держатель, загрузчик страниц, эмулятор поведения
-$driverFactory = new DriverFactory(
-    $config['selenium'],
-    $config['human_behavior']
-);
-$driver = $driverFactory->create();
-if (!$driver) {
-    Logger::log("Не удалось создать Selenium драйвер. Завершение.");
-    exit(1);
-}
-
-// Оборачиваем основной драйвер в DriverHolder. В этом скрипте
-// recreate() не выполняется, но потребители готовы к нему: они
-// получают актуальный драйвер через getDriver() при каждой операции.
-$driverHolder = new DriverHolder($driver, $driverFactory);
-
-$humanEmulator = null;
-if (!empty($config['human_behavior']['emulate'])) {
-    $humanEmulator = new HumanEmulator(
-        $driverHolder,
-        (bool)($config['human_behavior']['emulate_mouse'] ?? false)
-    );
-}
-
-$pageLoader = new PageLoader(
-    $driverHolder,
-    (int)$config['selenium']['wait_timeout'],
-    (int)$config['selenium']['retries'],
-    $humanEmulator
-);
-
-// Второй драйвер — только для Гаранта. Стратегия загрузки «eager»,
-// ротация отключена. Причина: на base.garant.ru висит реклама,
-// при normal браузер ждёт её загрузки и падает по таймауту.
-$seleniumConfigGarant = $config['selenium'];
-$seleniumConfigGarant['page_load_strategy'] = 'eager';
-$seleniumConfigGarant['page_load_strategy_rotation'] = false;
-$seleniumConfigGarant['page_load_strategy_list'] = null;
-
-$driverFactoryGarant = new DriverFactory(
-    $seleniumConfigGarant,
-    $config['human_behavior']
-);
-$driverGarant = $driverFactoryGarant->create();
-if (!$driverGarant) {
-    Logger::log("Не удалось создать второй Selenium драйвер для Гаранта. Завершение.");
-    exit(1);
-}
-
-// Отдельный DriverHolder для Гаранта — со своей DriverFactory.
-$driverHolderGarant = new DriverHolder($driverGarant, $driverFactoryGarant);
-
-$pageLoaderGarant = new PageLoader(
-    $driverHolderGarant,
-    (int)$config['selenium']['wait_timeout'],
-    (int)$config['selenium']['retries'],
-    null
-);
-
-// Матчер сценариев
-$scenarioMatcher = new ScenarioMatcher($config['relevance']['scenarios_path']);
-
-// Определитель правовой системы по домену URL
-$legalSystemDetector = new LegalSystemDetector();
-
-// Реестр региональных парсеров. Пока конфиг пустой — реестр
-// загружается, но парсеров не содержит. Заполняется по мере
-// реализации сценариев other_act_* на внешних сайтах (этап 2).
-$regionalParserRegistry = new RegionalParserRegistry(
-    __DIR__ . '/../config/regional_parsers.php'
-);
-
-// Фабрика парсеров.
-// Для Гаранта передаётся отдельный DriverHolder с eager-стратегией,
-// чтобы не ждать висящую рекламу на base.garant.ru.
-// Также передаётся реестр региональных парсеров (пока пустой, конфиг
-// regional_parsers.php). Заполняется по мере реализации сценариев
-// other_act_* на внешних сайтах.
-//
-// FileDownloader, DocumentRepository, documentsPath нужны для
-// RemoteFilesDateProvider (сценарий legal_act_offline_update_Link).
-//
-// Правовые системы получают отдельные конфиги:
-//   $config['relevance']['consultant'] — КонсультантПлюс;
-//   $config['relevance']['garant']     — Гарант;
-//   $config['relevance']['kodeks']     — Кодекс;
-//   $config['relevance']['pravo']      — pravo.gov.ru.
-// Переиспользование конфига одной системы для другой запрещено.
-$parserFactory = new ParserFactory(
-    $client,
-    $fileTextReader,
-    $dateExtractor,
-    $validator,
-    $fileNameSanitizer,
-    $config['relevance']['temp_path'],
-    $folderPermissions,
-    $driverHolder,
-    $pageLoader,
-    $config['relevance']['consultant'],
-    $config['relevance']['garant'],
-    $config['relevance']['kodeks'],
-    $config['relevance']['pravo'],
-    $legalSystemDetector,
-    $driverHolderGarant,
-    $pageLoaderGarant,
-    $regionalParserRegistry,
-    $fileDownloader,
-    $documentRepository,
-    $config['documents_path'],
-    new OtherSitesDocumentsRepository($db)
-);
-
-// Репозитории
-$relevanceRepository = new DocumentRelevanceRepository($db);
-$textRepository = new MeasureTextRepository($db);
-
-// Нормализатор URL. Используется и в RelevanceChecker, и при
-// обогащении cardDocuments из таблицы documents (file_path,
-// extracted_date): gisp_url в documents и GISP_url в
-// measure_scenarios.json могут отличаться регистром схемы/хоста,
-// слешем на конце, percent-кодировкой.
-$urlNormalizer = new UrlNormalizer();
-
-// Оркестратор проверки актуальности
-$relevanceChecker = new RelevanceChecker(
-    $scenarioMatcher,
-    $parserFactory,
-    $relevanceRepository,
-    $textRepository,
-    $urlNormalizer
-);
-
-// Сохранение ошибок в measure_errors
-$measureSaver = new MeasureSaver($db);
+$config = $app['config'];
+$db = $app['db'];
+$scenarioMatcher = $app['scenarioMatcher'];
+$relevanceChecker = $app['relevanceChecker'];
+$measureSaver = $app['measureSaver'];
+$urlNormalizer = $app['urlNormalizer'];
 
 // ============================================
 // ОПРЕДЕЛЕНИЕ СПИСКА МЕР

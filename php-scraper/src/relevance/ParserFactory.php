@@ -2,73 +2,11 @@
 
 namespace GispScraper\relevance;
 
-/**
- * @file
- * Фабрика парсеров проверки актуальности.
- *
- * По имени сценария возвращает соответствующий парсер, реализующий
- * ParserInterface. Если сценарий не поддерживается (парсер для него
- * ещё не реализован), фабрика выбрасывает InvalidArgumentException
- * с понятным сообщением.
- *
- * На текущем этапе реализованы восемь сценариев:
- *   - FRP_online_update;
- *   - FRP_offline_update_GISP (композиция A + B′ + D:
- *     ExtractedDateProvider, DirectFileDateProvider в режиме
- *     resolveFromOtherSite(), RelevanceResultBuilder);
- *   - legal_act_online_update (Консультант, Гарант, Кодекс,
- *     pravo.gov.ru — выбор по домену URL через LegalSystemDetector);
- *   - legal_act_offline_update_GISP (композиция A + C + D:
- *     ExtractedDateProvider, LegalSystemDateProvider,
- *     RelevanceResultBuilder);
- *   - legal_act_offline_update_Link (композиция B + C + D:
- *     RemoteFilesDateProvider, LegalSystemDateProvider,
- *     RelevanceResultBuilder);
- *   - legal_act_offline_update_Link_DOC (композиция B′ + эталон + D:
- *     DirectFileDateProvider; эталон — LegalSystemDateProvider, если
- *     заполнен params.document_url, иначе RemoteFilesDateProvider в
- *     режиме resolveFromOtherSite(); RelevanceResultBuilder);
- *   - other_act_offline_update_GISP (композиция A + B + сравнение
- *     содержимого + D: ExtractedDateProvider, RemoteFilesDateProvider
- *     в режиме resolveFromOtherSite(), DocumentsContentComparator,
- *     RelevanceResultBuilder);
- *   - other_act_offline_update_Link_DOC (композиция B′ + B + D:
- *     DirectFileDateProvider, RemoteFilesDateProvider в режиме
- *     resolveFromOtherSite(), RelevanceResultBuilder).
- *
- * Остальные сценарии, заявленные в measure_scenarios.json:
- *   - если для пары (регион, сценарий) зарегистрирован региональный
- *     парсер в RegionalParserRegistry — используется он;
- *   - иначе выбрасывается InvalidArgumentException.
- *
- * Региональные парсеры добавляются по мере реализации этапа 2.
- *
- * Фабрика хранит общие зависимости парсеров и собирает цепочки
- * внутренних сервисов на месте. Класс раздут — рефакторинг на
- * компоненты отложен до реализации всех 12 сценариев (07_ТУДУ 7.4).
- *
- * Драйверы передаются через DriverHolder. Потребители внутри
- * фабрики (страницы правовых систем) принимают DriverHolder и
- * получают актуальный драйвер через getDriver() при каждой
- * операции.
- *
- * Каждая правовая система получает отдельный конфиг
- * (relevance['consultant'], relevance['garant'],
- * relevance['kodeks'], relevance['pravo']). Переиспользование
- * конфига одной системы для другой не допускается — это было
- * архитектурным костылём, устранено.
- */
-
-use GispScraper\core\DateExtractor;
-use GispScraper\core\FileTextReader;
-use GispScraper\helpers\DocumentValidator;
-use GispScraper\helpers\FileDownloader;
-use GispScraper\helpers\FileNameSanitizer;
-use GispScraper\helpers\selenium\DriverHolder;
-use GispScraper\helpers\selenium\PageLoader;
+use GispScraper\infrastructure\Dependencies;
+use GispScraper\infrastructure\FilesProviderFactory;
+use GispScraper\infrastructure\LegalSystemProviderFactory;
 use GispScraper\relevance\interfaces\ParserFactoryInterface;
 use GispScraper\relevance\interfaces\ParserInterface;
-use GispScraper\relevance\repositories\OtherSitesDocumentsRepository;
 use GispScraper\relevance\scenarios\CardValueProvider;
 use GispScraper\relevance\scenarios\DirectSiteValueProvider;
 use GispScraper\relevance\scenarios\EtalonChoiceProvider;
@@ -77,125 +15,98 @@ use GispScraper\relevance\scenarios\LegalSystemValueProvider;
 use GispScraper\relevance\scenarios\PageSourceValueProvider;
 use GispScraper\relevance\scenarios\PageValueProvider;
 use GispScraper\relevance\scenarios\ScenarioFlow;
-use GispScraper\relevance\services\DirectFileDateProvider;
-use GispScraper\relevance\services\DocumentValueResolver;
-use GispScraper\relevance\services\ExtractedDateProvider;
 use GispScraper\relevance\services\DocumentsContentComparator;
-use GispScraper\relevance\services\FileDateResolver;
-use GispScraper\relevance\services\FileLinkCollector;
+use GispScraper\relevance\services\ExtractedDateProvider;
 use GispScraper\relevance\services\RelevanceResultBuilder;
-use GispScraper\relevance\services\RemoteFilesDateProvider;
-use GispScraper\relevance\services\WebPageFetcher;
 use GispScraper\scrapers\frp\parsers\FRPOfflineUpdateGispParser;
 use GispScraper\scrapers\frp\parsers\FRPOnlineUpdateParser;
-use GispScraper\scrapers\gisp\repositories\DocumentRepository;
-
-use GispScraper\scrapers\legalreference\downloaders\FileNamer as LegalFileNamer;
-use GispScraper\scrapers\legalreference\parsers\consultant\ConsultantOnlineUpdateParser;
-use GispScraper\scrapers\legalreference\parsers\consultant\ConsultantStatusDetector;
-use GispScraper\scrapers\legalreference\parsers\consultant\ConsultantTitleParser;
-use GispScraper\scrapers\legalreference\parsers\consultant\ConsultantZoneReader;
-use GispScraper\scrapers\legalreference\parsers\consultant\loaders\ConsultantPage;
-
-use GispScraper\scrapers\legalreference\parsers\garant\GarantOnlineUpdateParser;
-use GispScraper\scrapers\legalreference\parsers\garant\GarantStatusDetector;
-use GispScraper\scrapers\legalreference\parsers\garant\GarantTitleParser;
-use GispScraper\scrapers\legalreference\parsers\garant\GarantZoneReader;
-use GispScraper\scrapers\legalreference\parsers\garant\loaders\GarantPage;
-
-use GispScraper\scrapers\legalreference\parsers\kodeks\KodeksOnlineUpdateParser;
-use GispScraper\scrapers\legalreference\parsers\kodeks\KodeksStatusDetector;
-use GispScraper\scrapers\legalreference\parsers\kodeks\KodeksTitleParser;
-use GispScraper\scrapers\legalreference\parsers\kodeks\KodeksZoneReader;
-use GispScraper\scrapers\legalreference\parsers\kodeks\loaders\KodeksPage;
-
-use GispScraper\scrapers\legalreference\parsers\pravo\PravoOnlineUpdateParser;
-use GispScraper\scrapers\legalreference\parsers\pravo\PravoStatusDetector;
-use GispScraper\scrapers\legalreference\parsers\pravo\PravoTitleParser;
-use GispScraper\scrapers\legalreference\parsers\pravo\loaders\PravoPage;
-
+use GispScraper\scrapers\generic\parsers\other_act_offline_update_gisp\OtherActOfflineUpdateGispParser;
+use GispScraper\scrapers\generic\parsers\other_act_offline_update_link_doc\OtherActOfflineUpdateLinkDocParser;
 use GispScraper\scrapers\legalreference\parsers\offline_update_gisp\LegalActOfflineUpdateGispParser;
 use GispScraper\scrapers\legalreference\parsers\offline_update_link\LegalActOfflineUpdateLinkParser;
 use GispScraper\scrapers\legalreference\parsers\offline_update_link_doc\LegalActOfflineUpdateLinkDocParser;
-use GispScraper\scrapers\generic\parsers\other_act_offline_update_gisp\OtherActOfflineUpdateGispParser;
-use GispScraper\scrapers\generic\parsers\other_act_offline_update_link_doc\OtherActOfflineUpdateLinkDocParser;
-
-use GispScraper\scrapers\legalreference\services\LegalSystemDateProvider;
-use GispScraper\scrapers\legalreference\services\LegalSystemDetector;
-use GuzzleHttp\Client;
 use InvalidArgumentException;
 
 /**
- * Класс ParserFactory — сборка парсеров по имени сценария.
+ * @file
+ * Диспетчер сценариев проверки актуальности.
+ *
+ * По имени сценария возвращает соответствующий парсер, реализующий
+ * ParserInterface. Если сценарий не поддерживается (парсер для него
+ * ещё не реализован), диспетчер выбрасывает InvalidArgumentException
+ * с понятным сообщением.
+ *
+ * Реализованы восемь сценариев:
+ *   - FRP_online_update;
+ *   - FRP_offline_update_GISP (A + B′ + D);
+ *   - legal_act_online_update (Консультант, Гарант, Кодекс,
+ *     pravo.gov.ru — выбор по домену URL);
+ *   - legal_act_offline_update_GISP (A + C + D);
+ *   - legal_act_offline_update_Link (B + C + D);
+ *   - legal_act_offline_update_Link_DOC (B′ + эталон + D);
+ *   - other_act_offline_update_GISP (A + B + сравнение содержимого + D);
+ *   - other_act_offline_update_Link_DOC (B′ + B + D).
+ *
+ * Сценарии-оркестраторы собираются из общего ScenarioFlow и
+ * поставщиков значений. Готовые провайдеры подмоделей B/B′ и C
+ * диспетчер получает у фабрик:
+ *   - FilesProviderFactory — B (файлы со страницы) и B′ (файл
+ *     по прямой ссылке);
+ *   - LegalSystemProviderFactory — online-парсеры правовых систем
+ *     и провайдер даты эталона.
+ *
+ * Общие зависимости (конфиг, оба Selenium, репозитории, пути,
+ * HTTP-клиент, чтение файлов и даты) собраны в Dependencies.
+ *
+ * Остальные сценарии, заявленные в measure_scenarios.json:
+ *   - если для пары (регион, сценарий) зарегистрирован региональный
+ *     парсер в RegionalParserRegistry — используется он;
+ *   - иначе выбрасывается InvalidArgumentException.
  */
 final class ParserFactory implements ParserFactoryInterface
 {
-    private Client $httpClient;
-    private FileTextReader $fileTextReader;
-    private DateExtractor $dateExtractor;
-    private DocumentValidator $documentValidator;
-    private FileNameSanitizer $fileNameSanitizer;
-    private string $tempPath;
-    private int $folderPermissions;
-    private DriverHolder $driverHolder;
-    private PageLoader $pageLoader;
-    private DriverHolder $driverHolderGarant;
-    private PageLoader $pageLoaderGarant;
-    private array $consultantConfig;
-    private array $garantConfig;
-    private array $kodeksConfig;
-    private array $pravoConfig;
-    private LegalSystemDetector $legalSystemDetector;
-    private RegionalParserRegistry $regionalParserRegistry;
-    private FileDownloader $fileDownloader;
-    private DocumentRepository $documentRepository;
-    private string $documentsPath;
-    private OtherSitesDocumentsRepository $otherSitesDocumentsRepository;
+    /**
+     * Держатель общих зависимостей.
+     * @var Dependencies
+     */
+    private Dependencies $deps;
 
+    /**
+     * Фабрика провайдеров B и B′.
+     * @var FilesProviderFactory
+     */
+    private FilesProviderFactory $filesProviderFactory;
+
+    /**
+     * Фабрика провайдеров правовых систем (C) и online-парсеров.
+     * @var LegalSystemProviderFactory
+     */
+    private LegalSystemProviderFactory $legalSystemProviderFactory;
+
+    /**
+     * Реестр региональных парсеров.
+     * @var RegionalParserRegistry
+     */
+    private RegionalParserRegistry $regionalParserRegistry;
+
+    /**
+     * Конструктор.
+     *
+     * @param Dependencies                $deps                      Общие зависимости.
+     * @param FilesProviderFactory        $filesProviderFactory      Провайдеры B и B′.
+     * @param LegalSystemProviderFactory  $legalSystemProviderFactory Провайдеры C.
+     * @param RegionalParserRegistry      $regionalParserRegistry    Реестр региональных парсеров.
+     */
     public function __construct(
-        Client $httpClient,
-        FileTextReader $fileTextReader,
-        DateExtractor $dateExtractor,
-        DocumentValidator $documentValidator,
-        FileNameSanitizer $fileNameSanitizer,
-        string $tempPath,
-        int $folderPermissions,
-        DriverHolder $driverHolder,
-        PageLoader $pageLoader,
-        array $consultantConfig,
-        array $garantConfig,
-        array $kodeksConfig,
-        array $pravoConfig,
-        LegalSystemDetector $legalSystemDetector,
-        DriverHolder $driverHolderGarant,
-        PageLoader $pageLoaderGarant,
-        RegionalParserRegistry $regionalParserRegistry,
-        FileDownloader $fileDownloader,
-        DocumentRepository $documentRepository,
-        string $documentsPath,
-        OtherSitesDocumentsRepository $otherSitesDocumentsRepository
+        Dependencies $deps,
+        FilesProviderFactory $filesProviderFactory,
+        LegalSystemProviderFactory $legalSystemProviderFactory,
+        RegionalParserRegistry $regionalParserRegistry
     ) {
-        $this->httpClient = $httpClient;
-        $this->fileTextReader = $fileTextReader;
-        $this->dateExtractor = $dateExtractor;
-        $this->documentValidator = $documentValidator;
-        $this->fileNameSanitizer = $fileNameSanitizer;
-        $this->tempPath = $tempPath;
-        $this->folderPermissions = $folderPermissions;
-        $this->driverHolder = $driverHolder;
-        $this->pageLoader = $pageLoader;
-        $this->consultantConfig = $consultantConfig;
-        $this->garantConfig = $garantConfig;
-        $this->kodeksConfig = $kodeksConfig;
-        $this->pravoConfig = $pravoConfig;
-        $this->legalSystemDetector = $legalSystemDetector;
-        $this->driverHolderGarant = $driverHolderGarant;
-        $this->pageLoaderGarant = $pageLoaderGarant;
+        $this->deps = $deps;
+        $this->filesProviderFactory = $filesProviderFactory;
+        $this->legalSystemProviderFactory = $legalSystemProviderFactory;
         $this->regionalParserRegistry = $regionalParserRegistry;
-        $this->fileDownloader = $fileDownloader;
-        $this->documentRepository = $documentRepository;
-        $this->documentsPath = $documentsPath;
-        $this->otherSitesDocumentsRepository = $otherSitesDocumentsRepository;
     }
 
     /**
@@ -224,25 +135,20 @@ final class ParserFactory implements ParserFactoryInterface
     /**
      * Собирает FRPOnlineUpdateParser.
      *
+     * Файл уже скачан модулем gisp, парсер читает его с диска.
+     *
      * @return FRPOnlineUpdateParser
      */
     private function createFrpOnlineUpdateParser(): FRPOnlineUpdateParser
     {
         return new FRPOnlineUpdateParser(
-            $this->fileTextReader,
-            $this->dateExtractor,
+            $this->deps->fileTextReader,
+            $this->deps->dateExtractor,
         );
     }
 
     /**
-     * Собирает FRPOfflineUpdateGispParser.
-     *
-     * Композиция A + B′ + D:
-     *   - ExtractedDateProvider — дата файла ГИСП из cardDocument;
-     *   - DirectFileDateProvider в режиме resolveFromOtherSite() —
-     *     файл по прямой ссылке params.official_url и его дата,
-     *     запись в other_sites_documents;
-     *   - RelevanceResultBuilder — сравнение двух дат и DTO.
+     * Собирает FRPOfflineUpdateGispParser (A + B′ + D).
      *
      * @return FRPOfflineUpdateGispParser
      */
@@ -250,11 +156,15 @@ final class ParserFactory implements ParserFactoryInterface
     {
         return new FRPOfflineUpdateGispParser(
             new ScenarioFlow(
-                new CardValueProvider($this->dateExtractor),
-                new DirectSiteValueProvider($this->createDirectFileDateProvider(), 'official_url', 'frp_'),
+                new CardValueProvider($this->deps->dateExtractor),
+                new DirectSiteValueProvider(
+                    $this->filesProviderFactory->createDirect(),
+                    'official_url',
+                    'frp_'
+                ),
                 new RelevanceResultBuilder(),
-                $this->fileTextReader,
-                $this->dateExtractor,
+                $this->deps->fileTextReader,
+                $this->deps->dateExtractor,
             )
         );
     }
@@ -274,35 +184,28 @@ final class ParserFactory implements ParserFactoryInterface
      */
     private function createLegalActOnlineUpdateParser(array $documentConfig): ParserInterface
     {
-        $url = (string)($documentConfig['params']['document_url'] ?? '');
+        $url = (string) ($documentConfig['params']['document_url'] ?? '');
         if ($url === '') {
-            $url = (string)($documentConfig['GISP_url'] ?? '');
+            $url = (string) ($documentConfig['GISP_url'] ?? '');
         }
 
-        $system = $this->legalSystemDetector->detect($url);
+        $system = $this->legalSystemProviderFactory->detect($url);
+        $parser = $system !== null
+            ? $this->legalSystemProviderFactory->create($system)
+            : null;
 
-        return match ($system) {
-            'consultant' => $this->createConsultantParser(),
-            'garant'     => $this->createGarantParser(),
-            'kodeks'     => $this->createKodeksParser(),
-            'pravo'      => $this->createPravoParser(),
-
-            default => throw new InvalidArgumentException(
+        if ($parser === null) {
+            throw new InvalidArgumentException(
                 "Не удалось определить правовую систему по URL '{$url}' "
                     . "для сценария legal_act_online_update."
-            ),
-        };
+            );
+        }
+
+        return $parser;
     }
 
     /**
-     * Собирает LegalActOfflineUpdateGispParser.
-     *
-     * Композиция A + C + D:
-     *   - ExtractedDateProvider — дата первичного источника из
-     *     cardDocument['extracted_date'];
-     *   - LegalSystemDateProvider — дата эталона из правовой системы
-     *     по params.document_url;
-     *   - RelevanceResultBuilder — сравнение двух дат и DTO.
+     * Собирает LegalActOfflineUpdateGispParser (A + C + D).
      *
      * @return LegalActOfflineUpdateGispParser
      */
@@ -310,26 +213,17 @@ final class ParserFactory implements ParserFactoryInterface
     {
         return new LegalActOfflineUpdateGispParser(
             new ScenarioFlow(
-                new CardValueProvider($this->dateExtractor),
-                new LegalSystemValueProvider($this->createLegalSystemDateProvider()),
+                new CardValueProvider($this->deps->dateExtractor),
+                new LegalSystemValueProvider($this->legalSystemProviderFactory->createDateProvider()),
                 new RelevanceResultBuilder(),
-                $this->fileTextReader,
-                $this->dateExtractor,
+                $this->deps->fileTextReader,
+                $this->deps->dateExtractor,
             )
         );
     }
 
     /**
-     * Собирает LegalActOfflineUpdateLinkParser.
-     *
-     * Композиция B + C + D:
-     *   - RemoteFilesDateProvider — дата первичного источника:
-     *     скачивает файлы с внешнего сайта, выбирает максимальную
-     *     дату, сохраняет в storage/documents/<measure_id>/ и
-     *     регистрирует в documents;
-     *   - LegalSystemDateProvider — дата эталона из правовой системы
-     *     по params.document_url;
-     *   - RelevanceResultBuilder — сравнение двух дат и DTO.
+     * Собирает LegalActOfflineUpdateLinkParser (B + C + D).
      *
      * @return LegalActOfflineUpdateLinkParser
      */
@@ -337,25 +231,20 @@ final class ParserFactory implements ParserFactoryInterface
     {
         return new LegalActOfflineUpdateLinkParser(
             new ScenarioFlow(
-                new PageSourceValueProvider($this->createRemoteFilesDateProvider()),
-                new LegalSystemValueProvider($this->createLegalSystemDateProvider()),
+                new PageSourceValueProvider($this->filesProviderFactory->createRemote()),
+                new LegalSystemValueProvider($this->legalSystemProviderFactory->createDateProvider()),
                 new RelevanceResultBuilder(),
-                $this->fileTextReader,
-                $this->dateExtractor,
+                $this->deps->fileTextReader,
+                $this->deps->dateExtractor,
             )
         );
     }
 
     /**
-     * Собирает LegalActOfflineUpdateLinkDocParser.
+     * Собирает LegalActOfflineUpdateLinkDocParser (B′ + эталон + D).
      *
-     * Композиция B′ + эталон + D:
-     *   - DirectFileDateProvider — файл по GISP_url и его дата;
-     *   - LegalSystemDateProvider — эталон из правовой системы, если
-     *     params.document_url заполнен (дата, статус, текст);
-     *   - RemoteFilesDateProvider в режиме resolveFromOtherSite() —
-     *     файлы с целевой страницы, если document_url пуст;
-     *   - RelevanceResultBuilder — сравнение дат и DTO.
+     * Эталон — правовая система по params.document_url, иначе
+     * страница сайта по params.target_url.
      *
      * @return LegalActOfflineUpdateLinkDocParser
      */
@@ -363,29 +252,24 @@ final class ParserFactory implements ParserFactoryInterface
     {
         return new LegalActOfflineUpdateLinkDocParser(
             new ScenarioFlow(
-                new FileValueProvider($this->createDirectFileDateProvider(), $this->dateExtractor),
+                new FileValueProvider(
+                    $this->filesProviderFactory->createDirect(),
+                    $this->deps->dateExtractor
+                ),
                 new EtalonChoiceProvider(
-                    new LegalSystemValueProvider($this->createLegalSystemDateProvider()),
-                    new PageValueProvider($this->createRemoteFilesDateProvider())
+                    new LegalSystemValueProvider($this->legalSystemProviderFactory->createDateProvider()),
+                    new PageValueProvider($this->filesProviderFactory->createRemote())
                 ),
                 new RelevanceResultBuilder(),
-                $this->fileTextReader,
-                $this->dateExtractor,
+                $this->deps->fileTextReader,
+                $this->deps->dateExtractor,
             )
         );
     }
 
     /**
-     * Собирает OtherActOfflineUpdateGispParser.
-     *
-     * Композиция A + B + сравнение содержимого + D:
-     *   - ExtractedDateProvider — дата файла ГИСП из cardDocument;
-     *   - RemoteFilesDateProvider в режиме resolveFromOtherSite() —
-     *     файл и дата с сайта первоисточника, запись в
-     *     other_sites_documents;
-     *   - DocumentsContentComparator — сравнение содержимого, когда
-     *     дат для сравнения не хватает;
-     *   - RelevanceResultBuilder — итоговый DTO.
+     * Собирает OtherActOfflineUpdateGispParser
+     * (A + B + сравнение содержимого + D).
      *
      * @return OtherActOfflineUpdateGispParser
      */
@@ -393,26 +277,16 @@ final class ParserFactory implements ParserFactoryInterface
     {
         return new OtherActOfflineUpdateGispParser(
             new ExtractedDateProvider(),
-            $this->createRemoteFilesDateProvider(),
-            new DocumentsContentComparator($this->fileTextReader),
+            $this->filesProviderFactory->createRemote(),
+            new DocumentsContentComparator($this->deps->fileTextReader),
             new RelevanceResultBuilder(),
-            $this->fileTextReader,
-            $this->dateExtractor,
+            $this->deps->fileTextReader,
+            $this->deps->dateExtractor,
         );
     }
 
     /**
-     * Собирает OtherActOfflineUpdateLinkDocParser.
-     *
-     * Композиция B′ + B + D:
-     *   - DirectFileDateProvider — файл по GISP_url и его дата;
-     *   - RemoteFilesDateProvider в режиме resolveFromOtherSite() —
-     *     файлы с целевой страницы (params.target_url, иначе сам
-     *     GISP_url), выбор файла с максимальной датой;
-     *   - RelevanceResultBuilder — сравнение дат и DTO.
-     *
-     * Правовая система не используется: эталон — только страница
-     * внешнего сайта.
+     * Собирает OtherActOfflineUpdateLinkDocParser (B′ + B + D).
      *
      * @return OtherActOfflineUpdateLinkDocParser
      */
@@ -420,197 +294,15 @@ final class ParserFactory implements ParserFactoryInterface
     {
         return new OtherActOfflineUpdateLinkDocParser(
             new ScenarioFlow(
-                new FileValueProvider($this->createDirectFileDateProvider(), $this->dateExtractor),
-                new PageValueProvider($this->createRemoteFilesDateProvider()),
+                new FileValueProvider(
+                    $this->filesProviderFactory->createDirect(),
+                    $this->deps->dateExtractor
+                ),
+                new PageValueProvider($this->filesProviderFactory->createRemote()),
                 new RelevanceResultBuilder(),
-                $this->fileTextReader,
-                $this->dateExtractor,
+                $this->deps->fileTextReader,
+                $this->deps->dateExtractor,
             )
-        );
-    }
-
-    /**
-     * Собирает RemoteFilesDateProvider (подмодель B).
-     *
-     * @return RemoteFilesDateProvider
-     */
-    private function createRemoteFilesDateProvider(): RemoteFilesDateProvider
-    {
-        return new RemoteFilesDateProvider(
-            new WebPageFetcher($this->httpClient, $this->pageLoader),
-            new FileLinkCollector($this->dateExtractor),
-            $this->fileDownloader,
-            new FileDateResolver($this->fileTextReader, $this->dateExtractor, new DocumentValueResolver($this->dateExtractor)),
-            new LegalFileNamer($this->fileNameSanitizer),
-            $this->documentRepository,
-            $this->otherSitesDocumentsRepository,
-            $this->documentValidator,
-            $this->documentsPath,
-            $this->tempPath,
-            $this->folderPermissions,
-        );
-    }
-
-    /**
-     * Собирает DirectFileDateProvider (подмодель B′).
-     *
-     * B′ скачивает файл по прямой ссылке без загрузки страницы и
-     * сбора ссылок: resolveGispFile() — файл по GISP_url для
-     * сценариев *_Link_DOC, resolveFromOtherSite() — файл на сайте
-     * первоисточника (FRP_offline_update_GISP).
-     *
-     * @return DirectFileDateProvider
-     */
-    private function createDirectFileDateProvider(): DirectFileDateProvider
-    {
-        return new DirectFileDateProvider(
-            $this->fileDownloader,
-            new FileDateResolver($this->fileTextReader, $this->dateExtractor, new DocumentValueResolver($this->dateExtractor)),
-            $this->documentValidator,
-            new LegalFileNamer($this->fileNameSanitizer),
-            $this->documentRepository,
-            $this->otherSitesDocumentsRepository,
-            $this->documentsPath,
-            $this->tempPath,
-            $this->folderPermissions,
-        );
-    }
-
-    /**
-     * Собирает LegalSystemDateProvider (подмодель C).
-     *
-     * Используется двумя offline_update-сценариями (GISP и Link) —
-     * один и тот же компонент, разные источники даты первичного
-     * источника.
-     *
-     * @return LegalSystemDateProvider
-     */
-    private function createLegalSystemDateProvider(): LegalSystemDateProvider
-    {
-        return new LegalSystemDateProvider(
-            $this->legalSystemDetector,
-            $this->createConsultantParser(),
-            $this->createGarantParser(),
-            $this->createKodeksParser(),
-            $this->createPravoParser(),
-        );
-    }
-
-    /**
-     * Собирает ConsultantOnlineUpdateParser вместе со всеми его
-     * зависимостями.
-     *
-     * @return ConsultantOnlineUpdateParser
-     */
-    private function createConsultantParser(): ConsultantOnlineUpdateParser
-    {
-        $page = new ConsultantPage(
-            $this->driverHolder,
-            $this->pageLoader,
-            (int)$this->consultantConfig['wait_timeout'],
-        );
-
-        $titleParser = new ConsultantTitleParser($this->dateExtractor);
-        $statusDetector = new ConsultantStatusDetector();
-
-        $zoneReader = new ConsultantZoneReader(
-            $this->driverHolder,
-            (int)$this->consultantConfig['scroll_pause_ms'],
-            (int)$this->consultantConfig['wait_timeout'],
-        );
-
-        return new ConsultantOnlineUpdateParser(
-            $page,
-            $titleParser,
-            $statusDetector,
-            $zoneReader,
-        );
-    }
-
-    /**
-     * Собирает GarantOnlineUpdateParser вместе со всеми его
-     * зависимостями.
-     *
-     * @return GarantOnlineUpdateParser
-     */
-    private function createGarantParser(): GarantOnlineUpdateParser
-    {
-        $page = new GarantPage(
-            $this->driverHolderGarant,
-            $this->pageLoaderGarant,
-            (int)$this->garantConfig['wait_timeout'],
-        );
-
-        $titleParser = new GarantTitleParser();
-        $statusDetector = new GarantStatusDetector();
-        $zoneReader = new GarantZoneReader();
-
-        return new GarantOnlineUpdateParser(
-            $page,
-            $titleParser,
-            $statusDetector,
-            $zoneReader,
-        );
-    }
-
-    /**
-     * Собирает KodeksOnlineUpdateParser вместе со всеми его
-     * зависимостями.
-     *
-     * @return KodeksOnlineUpdateParser
-     */
-    private function createKodeksParser(): KodeksOnlineUpdateParser
-    {
-        $page = new KodeksPage(
-            $this->driverHolder,
-            $this->pageLoader,
-            (int)$this->kodeksConfig['wait_timeout'],
-        );
-
-        $titleParser = new KodeksTitleParser($this->dateExtractor);
-        $statusDetector = new KodeksStatusDetector();
-
-        $zoneReader = new KodeksZoneReader(
-            $page,
-            (int)$this->kodeksConfig['wait_attempts'],
-            (int)$this->kodeksConfig['wait_pause_us'],
-        );
-
-        return new KodeksOnlineUpdateParser(
-            $page,
-            $titleParser,
-            $statusDetector,
-            $zoneReader,
-        );
-    }
-
-    /**
-     * Собирает PravoOnlineUpdateParser вместе со всеми его
-     * зависимостями.
-     *
-     * Использует основной DriverHolder и основной PageLoader.
-     * Таймаут ожидания берётся из отдельного конфига
-     * relevance['pravo']['wait_timeout']. Переиспользование
-     * конфига Консультанта для pravo не допускается — это было
-     * архитектурным костылём, устранено.
-     *
-     * @return PravoOnlineUpdateParser
-     */
-    private function createPravoParser(): PravoOnlineUpdateParser
-    {
-        $page = new PravoPage(
-            $this->driverHolder,
-            $this->pageLoader,
-            (int)$this->pravoConfig['wait_timeout'],
-        );
-
-        $titleParser = new PravoTitleParser($this->dateExtractor);
-        $statusDetector = new PravoStatusDetector();
-
-        return new PravoOnlineUpdateParser(
-            $page,
-            $titleParser,
-            $statusDetector,
         );
     }
 
@@ -624,7 +316,7 @@ final class ParserFactory implements ParserFactoryInterface
      */
     private function createRegionalOrThrow(string $scenario, array $documentConfig): ParserInterface
     {
-        $region = (string)($documentConfig['_region'] ?? '');
+        $region = (string) ($documentConfig['_region'] ?? '');
 
         if ($region !== '') {
             $regionalParser = $this->regionalParserRegistry->getParser(
@@ -651,17 +343,17 @@ final class ParserFactory implements ParserFactoryInterface
     private function buildRegionalDependencies(): array
     {
         return [
-            'httpClient' => $this->httpClient,
-            'fileTextReader' => $this->fileTextReader,
-            'dateExtractor' => $this->dateExtractor,
-            'documentValidator' => $this->documentValidator,
-            'fileNameSanitizer' => $this->fileNameSanitizer,
-            'tempPath' => $this->tempPath,
-            'folderPermissions' => $this->folderPermissions,
-            'driverHolder' => $this->driverHolder,
-            'pageLoader' => $this->pageLoader,
-            'driverHolderGarant' => $this->driverHolderGarant,
-            'pageLoaderGarant' => $this->pageLoaderGarant,
+            'httpClient' => $this->deps->httpClient,
+            'fileTextReader' => $this->deps->fileTextReader,
+            'dateExtractor' => $this->deps->dateExtractor,
+            'documentValidator' => $this->deps->documentValidator,
+            'fileNameSanitizer' => $this->deps->fileNameSanitizer,
+            'tempPath' => $this->deps->tempPath,
+            'folderPermissions' => $this->deps->folderPermissions,
+            'driverHolder' => $this->deps->driverHolder,
+            'pageLoader' => $this->deps->pageLoader,
+            'driverHolderGarant' => $this->deps->driverHolderGarant,
+            'pageLoaderGarant' => $this->deps->pageLoaderGarant,
         ];
     }
 }
