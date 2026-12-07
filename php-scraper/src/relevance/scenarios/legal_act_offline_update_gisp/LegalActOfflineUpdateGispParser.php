@@ -1,6 +1,6 @@
 <?php
 
-namespace GispScraper\scrapers\legalreference\parsers\offline_update_gisp;
+namespace GispScraper\relevance\scenarios\legal_act_offline_update_gisp;
 
 use GispScraper\relevance\dto\DocumentRelevanceResult;
 use GispScraper\relevance\interfaces\ParserInterface;

@@ -1,6 +1,6 @@
 <?php
 
-namespace GispScraper\scrapers\legalreference\parsers\offline_update_link_doc;
+namespace GispScraper\relevance\scenarios\frp_offline_update_gisp;
 
 use GispScraper\relevance\dto\DocumentRelevanceResult;
 use GispScraper\relevance\interfaces\ParserInterface;
@@ -8,15 +8,17 @@ use GispScraper\relevance\scenarios\ScenarioFlow;
 
 /**
  * @file
- * Оркестратор сценария legal_act_offline_update_Link_DOC.
+ * Оркестратор сценария FRP_offline_update_GISP.
  *
- * Значение источника — файл по прямой ссылке GISP_url (FileValueProvider),
- * эталон — правовая система или страница сайта (EtalonChoiceProvider),
- * порядок и сравнение — ScenarioFlow.
+ * Документ ФРП размещён в хранилище ГИСП, эталон — файл по прямой
+ * ссылке params.official_url. Класс — тонкая обёртка над общим
+ * потоком: значение источника из карточки ГИСП (CardValueProvider),
+ * эталон по прямой ссылке (DirectSiteValueProvider), порядок и
+ * сравнение — ScenarioFlow.
  *
  * @see ScenarioFlow
  */
-final class LegalActOfflineUpdateLinkDocParser implements ParserInterface
+final class FRPOfflineUpdateGispParser implements ParserInterface
 {
     /**
      * Общий поток сценария.
@@ -35,7 +37,7 @@ final class LegalActOfflineUpdateLinkDocParser implements ParserInterface
     }
 
     /**
-     * Обрабатывает документ сценария.
+     * Обрабатывает документ: значение из карточки ГИСП против файла ФРП.
      *
      * @param string $measureId      ID меры.
      * @param array  $documentConfig Конфиг документа из JSON.

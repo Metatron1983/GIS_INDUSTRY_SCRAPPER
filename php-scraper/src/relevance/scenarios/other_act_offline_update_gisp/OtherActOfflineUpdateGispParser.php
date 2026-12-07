@@ -1,6 +1,6 @@
 <?php
 
-namespace GispScraper\scrapers\generic\parsers\other_act_offline_update_gisp;
+namespace GispScraper\relevance\scenarios\other_act_offline_update_gisp;
 
 use GispScraper\core\DateExtractor;
 use GispScraper\core\FileTextReader;
@@ -49,6 +49,10 @@ use GispScraper\relevance\services\RemoteFilesDateProvider;
  *
  * Любая ошибка превращается в DTO со статусом STATUS_ERROR; наружу
  * исключения не выбрасываются (контракт ParserInterface).
+ *
+ * @todo Приведение к ScenarioFlow (сравнение даты или содержимого) —
+ *       отдельный шаг. Сейчас оркестратор собирает подмодели напрямую
+ *       и выбивается из слоя сценариев.
  */
 final class OtherActOfflineUpdateGispParser implements ParserInterface
 {

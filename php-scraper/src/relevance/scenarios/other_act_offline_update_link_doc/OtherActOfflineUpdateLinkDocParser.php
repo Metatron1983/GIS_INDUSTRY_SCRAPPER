@@ -1,6 +1,6 @@
 <?php
 
-namespace GispScraper\scrapers\generic\parsers\other_act_offline_update_link_doc;
+namespace GispScraper\relevance\scenarios\other_act_offline_update_link_doc;
 
 use GispScraper\relevance\dto\DocumentRelevanceResult;
 use GispScraper\relevance\interfaces\ParserInterface;

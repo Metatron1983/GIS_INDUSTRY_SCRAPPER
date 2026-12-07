@@ -18,13 +18,13 @@ use GispScraper\relevance\scenarios\ScenarioFlow;
 use GispScraper\relevance\services\DocumentsContentComparator;
 use GispScraper\relevance\services\ExtractedDateProvider;
 use GispScraper\relevance\services\RelevanceResultBuilder;
-use GispScraper\scrapers\frp\parsers\FRPOfflineUpdateGispParser;
+use GispScraper\relevance\scenarios\frp_offline_update_gisp\FRPOfflineUpdateGispParser;
+use GispScraper\relevance\scenarios\legal_act_offline_update_gisp\LegalActOfflineUpdateGispParser;
+use GispScraper\relevance\scenarios\legal_act_offline_update_link\LegalActOfflineUpdateLinkParser;
+use GispScraper\relevance\scenarios\legal_act_offline_update_link_doc\LegalActOfflineUpdateLinkDocParser;
+use GispScraper\relevance\scenarios\other_act_offline_update_gisp\OtherActOfflineUpdateGispParser;
+use GispScraper\relevance\scenarios\other_act_offline_update_link_doc\OtherActOfflineUpdateLinkDocParser;
 use GispScraper\scrapers\frp\parsers\FRPOnlineUpdateParser;
-use GispScraper\scrapers\generic\parsers\other_act_offline_update_gisp\OtherActOfflineUpdateGispParser;
-use GispScraper\scrapers\generic\parsers\other_act_offline_update_link_doc\OtherActOfflineUpdateLinkDocParser;
-use GispScraper\scrapers\legalreference\parsers\offline_update_gisp\LegalActOfflineUpdateGispParser;
-use GispScraper\scrapers\legalreference\parsers\offline_update_link\LegalActOfflineUpdateLinkParser;
-use GispScraper\scrapers\legalreference\parsers\offline_update_link_doc\LegalActOfflineUpdateLinkDocParser;
 use InvalidArgumentException;
 
 /**
