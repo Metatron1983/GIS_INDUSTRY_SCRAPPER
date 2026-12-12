@@ -44,6 +44,14 @@ use GispScraper\helpers\UrlNormalizer;
 use GispScraper\infrastructure\Dependencies;
 use GispScraper\infrastructure\FilesProviderFactory;
 use GispScraper\infrastructure\LegalSystemProviderFactory;
+use GispScraper\relevance\scenarios\frp_offline_update_gisp\FrpOfflineUpdateGispFactory;
+use GispScraper\relevance\scenarios\frp_online_update\FrpOnlineUpdateFactory;
+use GispScraper\relevance\scenarios\legal_act_offline_update_gisp\LegalActOfflineUpdateGispFactory;
+use GispScraper\relevance\scenarios\legal_act_offline_update_link\LegalActOfflineUpdateLinkFactory;
+use GispScraper\relevance\scenarios\legal_act_offline_update_link_doc\LegalActOfflineUpdateLinkDocFactory;
+use GispScraper\relevance\scenarios\legal_act_online_update\LegalActOnlineUpdateFactory;
+use GispScraper\relevance\scenarios\other_act_offline_update_gisp\OtherActOfflineUpdateGispFactory;
+use GispScraper\relevance\scenarios\other_act_offline_update_link_doc\OtherActOfflineUpdateLinkDocFactory;
 use GispScraper\relevance\ParserFactory;
 use GispScraper\relevance\RegionalParserRegistry;
 use GispScraper\relevance\RelevanceChecker;
@@ -216,6 +224,68 @@ return (static function (bool $withCookieJar): array {
     $filesProviderFactory = new FilesProviderFactory($dependencies);
     $legalSystemProviderFactory = new LegalSystemProviderFactory($dependencies);
 
+    // Карта фабрик сценариев. Сборка каждого сценария живёт в его
+    // папке (relevance/scenarios/<сценарий>/); диспетчер только
+    // находит фабрику по имени сценария.
+    $scenarioFactories = [
+        'FRP_online_update' => new FrpOnlineUpdateFactory(
+            $dependencies->fileTextReader,
+            $dependencies->dateExtractor
+        ),
+        'FRP_offline_update_GISP' => new FrpOfflineUpdateGispFactory(
+            $filesProviderFactory,
+            $dependencies->fileTextReader,
+            $dependencies->dateExtractor
+        ),
+        'legal_act_online_update' => new LegalActOnlineUpdateFactory(
+            $legalSystemProviderFactory
+        ),
+        'legal_act_offline_update_GISP' => new LegalActOfflineUpdateGispFactory(
+            $legalSystemProviderFactory,
+            $dependencies->fileTextReader,
+            $dependencies->dateExtractor
+        ),
+        'legal_act_offline_update_Link' => new LegalActOfflineUpdateLinkFactory(
+            $filesProviderFactory,
+            $legalSystemProviderFactory,
+            $dependencies->fileTextReader,
+            $dependencies->dateExtractor
+        ),
+        'legal_act_offline_update_Link_DOC' => new LegalActOfflineUpdateLinkDocFactory(
+            $filesProviderFactory,
+            $legalSystemProviderFactory,
+            $dependencies->fileTextReader,
+            $dependencies->dateExtractor
+        ),
+        'other_act_offline_update_GISP' => new OtherActOfflineUpdateGispFactory(
+            $filesProviderFactory,
+            $dependencies->fileTextReader,
+            $dependencies->dateExtractor
+        ),
+        'other_act_offline_update_Link_DOC' => new OtherActOfflineUpdateLinkDocFactory(
+            $filesProviderFactory,
+            $dependencies->fileTextReader,
+            $dependencies->dateExtractor
+        ),
+    ];
+
+    // Зависимости для региональных парсеров. Ключи — контракт
+    // config/regional_parsers.php; состав повторяет прежний
+    // ParserFactory::buildRegionalDependencies().
+    $regionalDependencies = [
+        'httpClient' => $dependencies->httpClient,
+        'fileTextReader' => $dependencies->fileTextReader,
+        'dateExtractor' => $dependencies->dateExtractor,
+        'documentValidator' => $dependencies->documentValidator,
+        'fileNameSanitizer' => $dependencies->fileNameSanitizer,
+        'tempPath' => $dependencies->tempPath,
+        'folderPermissions' => $dependencies->folderPermissions,
+        'driverHolder' => $dependencies->driverHolder,
+        'pageLoader' => $dependencies->pageLoader,
+        'driverHolderGarant' => $dependencies->driverHolderGarant,
+        'pageLoaderGarant' => $dependencies->pageLoaderGarant,
+    ];
+
     // Реестр региональных парсеров. Пока конфиг пустой — реестр
     // загружается, но парсеров не содержит. Заполняется по мере
     // реализации сценариев other_act_* на внешних сайтах (этап 2).
@@ -225,10 +295,9 @@ return (static function (bool $withCookieJar): array {
 
     // Диспетчер сценариев: по имени сценария отдаёт парсер.
     $parserFactory = new ParserFactory(
-        $dependencies,
-        $filesProviderFactory,
-        $legalSystemProviderFactory,
-        $regionalParserRegistry
+        $scenarioFactories,
+        $regionalParserRegistry,
+        $regionalDependencies
     );
 
     // ============================================

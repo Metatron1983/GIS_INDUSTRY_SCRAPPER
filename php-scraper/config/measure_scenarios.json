@@ -283,8 +283,8 @@
                             "GISP_url": "https://gisp.gov.ru/nmp/upload/docs/0874554b04826ee13c2ed2d2a2d6161f77dbcea755d63c69eb3741cc81ce8d1c.pdf",
                             "scenario": "legal_act_offline_update_GISP",
                             "params": {
-                                "official_url": "https://www.consultant.ru",
-                                "document_url": "https://www.consultant.ru/cons/cgi/online.cgi?req=doc&base=LAW&n=425805&dst=100001#yND85ZVowauVqZwC"
+                                "official_url": "https://docs.cntd.ru",
+                                "document_url": "https://docs.cntd.ru/document/552378451"
                             }
                         }
                     ]

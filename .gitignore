@@ -14,10 +14,7 @@ _delta_tmp/
 # Архив переписки и служебные файлы сессий
 *.doc
 *.docx
-DS_src/*.txt
-DS_src/_delta_*
-DS_src/_дельта_*
-DS_src/_архив_*
+DOCS/archive/
 
 # Мусор прошлых сессий
 todo

@@ -13,35 +13,34 @@ use GispScraper\helpers\Logger;
  * Класс ScenarioMatcher отвечает за чтение конфигурационного файла measure_scenarios.json
  * и предоставление информации о сценариях для конкретной меры.
  * Загружает JSON, строит карту мер и позволяет получить список документов по ID меры.
+ *
+ * Состояние хранится в экземпляре, а не в статических свойствах: разные
+ * экземпляры с разными файлами не влияют друг на друга, а тесты и
+ * региональные прогоны не зависят от порядка вызовов.
  */
 class ScenarioMatcher
 {
     /**
      * @var array Карта мер: measure_id => массив документов
      */
-    private static $measuresMap = [];
+    private array $measuresMap = [];
 
     /**
      * @var array Карта регионов: measure_id => region_name
      */
-    private static $regionsMap = [];
-
-    /**
-     * @var bool Флаг, что JSON уже загружен
-     */
-    private static $loaded = false;
+    private array $regionsMap = [];
 
     /**
      * @var string Путь к файлу сценариев
      */
-    private $scenariosPath;
+    private string $scenariosPath;
 
     /**
      * Конструктор.
      *
      * @param string $scenariosPath Путь к JSON-файлу сценариев
      */
-    public function __construct($scenariosPath)
+    public function __construct(string $scenariosPath)
     {
         $this->scenariosPath = $scenariosPath;
         $this->loadScenarios();
@@ -53,35 +52,27 @@ class ScenarioMatcher
      *
      * @return void
      */
-    private function loadScenarios()
+    private function loadScenarios(): void
     {
-        if (self::$loaded) {
-            return;
-        }
-
         if (!file_exists($this->scenariosPath)) {
             Logger::log("Файл сценариев не найден: {$this->scenariosPath}");
-            self::$loaded = true;
             return;
         }
 
         $json = file_get_contents($this->scenariosPath);
         if ($json === false) {
             Logger::log("Не удалось прочитать файл сценариев: {$this->scenariosPath}");
-            self::$loaded = true;
             return;
         }
 
         $data = json_decode($json, true);
         if (json_last_error() !== JSON_ERROR_NONE) {
             Logger::log("Ошибка парсинга JSON: " . json_last_error_msg());
-            self::$loaded = true;
             return;
         }
 
         if (!isset($data['regions']) || !is_array($data['regions'])) {
             Logger::log("В файле сценариев отсутствует ключ 'regions' или он не является массивом.");
-            self::$loaded = true;
             return;
         }
 
@@ -90,7 +81,7 @@ class ScenarioMatcher
                 continue;
             }
 
-            $regionName = (string)($region['region_name'] ?? '');
+            $regionName = (string) ($region['region_name'] ?? '');
 
             foreach ($region['measures'] as $measure) {
                 if (!isset($measure['measure_id'])) {
@@ -104,15 +95,13 @@ class ScenarioMatcher
                     $documents = [];
                 }
 
-                self::$measuresMap[$measureId] = $documents;
+                $this->measuresMap[$measureId] = $documents;
 
                 if ($regionName !== '') {
-                    self::$regionsMap[$measureId] = $regionName;
+                    $this->regionsMap[$measureId] = $regionName;
                 }
             }
         }
-
-        self::$loaded = true;
     }
 
     /**
@@ -123,16 +112,14 @@ class ScenarioMatcher
      *
      * @return array Массив документов (каждый с ключами GISP_url, scenario, params)
      */
-    public function getDocuments($measureId)
+    public function getDocuments(string $measureId): array
     {
-        $measureId = (string) $measureId;
-
-        if (!isset(self::$measuresMap[$measureId])) {
+        if (!isset($this->measuresMap[$measureId])) {
             Logger::log("Мера с ID {$measureId} не найдена в файле measure_scenarios.json");
             return [];
         }
 
-        return self::$measuresMap[$measureId];
+        return $this->measuresMap[$measureId];
     }
 
     /**
@@ -142,9 +129,9 @@ class ScenarioMatcher
      *
      * @return bool
      */
-    public function hasMeasure($measureId)
+    public function hasMeasure(string $measureId): bool
     {
-        return isset(self::$measuresMap[(string) $measureId]);
+        return isset($this->measuresMap[$measureId]);
     }
 
     /**
@@ -155,11 +142,9 @@ class ScenarioMatcher
      *
      * @return string|null Название региона или null
      */
-    public function getRegion($measureId): ?string
+    public function getRegion(string $measureId): ?string
     {
-        $measureId = (string) $measureId;
-
-        return self::$regionsMap[$measureId] ?? null;
+        return $this->regionsMap[$measureId] ?? null;
     }
 
     /**
@@ -167,8 +152,8 @@ class ScenarioMatcher
      *
      * @return array
      */
-    public function getAllMeasureIds()
+    public function getAllMeasureIds(): array
     {
-        return array_keys(self::$measuresMap);
+        return array_keys($this->measuresMap);
     }
 }

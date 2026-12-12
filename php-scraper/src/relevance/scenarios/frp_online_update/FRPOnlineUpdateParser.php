@@ -1,6 +1,6 @@
 <?php
 
-namespace GispScraper\scrapers\frp\parsers;
+namespace GispScraper\relevance\scenarios\frp_online_update;
 
 use GispScraper\core\DateExtractor;
 use GispScraper\core\FileTextReader;
