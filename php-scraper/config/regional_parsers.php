@@ -15,16 +15,27 @@
  *   ]
  *
  * Ключ первого уровня — region_name (как в measure_scenarios.json).
- * Ключ второго уровня — scenario (например, 'other_act_offline_update_Link').
+ * Ключ второго уровня — scenario.
  * Значение — callable, принимающий массив зависимостей и возвращающий
  * ParserInterface.
- *
- * Пока пусто. Региональные парсеры будут добавляться по мере
- * реализации сценариев other_act_* и legal_act_offline_update_Link*
- * на внешних сайтах (см. 07_ТУДУ, раздел 7.4, реестр региональных
- * парсеров).
  *
  * Реестр — класс GispScraper\relevance\RegionalParserRegistry.
  */
 
-return [];
+use GispScraper\relevance\interfaces\ParserInterface;
+use GispScraper\relevance\services\PageTextExtractor;
+use GispScraper\relevance\services\RelevanceResultBuilder;
+use GispScraper\relevance\services\WebPageFetcher;
+use GispScraper\scrapers\regional_sites\Voronezh\RegionalCompetenceCenterOtherActLinkParser;
+
+return [
+    'Воронежская область' => [
+        'other_act_offline_update_Link' => static function (array $deps): ParserInterface {
+            return new RegionalCompetenceCenterOtherActLinkParser(
+                new WebPageFetcher($deps['httpClient'], $deps['pageLoader']),
+                new PageTextExtractor(),
+                new RelevanceResultBuilder()
+            );
+        },
+    ],
+];

@@ -29,6 +29,12 @@ final class ScenarioParams
     private string $targetUrl;
 
     /**
+     * Список страниц стороннего сайта.
+     * @var string[]
+     */
+    private array $targetUrls;
+
+    /**
      * Ключевая фраза для поиска файлов или null (фильтр по названию).
      * @var string|null
      */
@@ -61,6 +67,7 @@ final class ScenarioParams
      * @param string|null $currentDocDate Запасная дата или null.
      * @param string      $officialUrl    Сайт правовой системы.
      * @param bool|null   $isDoc          Признак документа.
+     * @param string[]    $targetUrls     Список страниц сайта.
      */
     public function __construct(
         string $documentUrl,
@@ -68,7 +75,8 @@ final class ScenarioParams
         ?string $targetWords,
         ?string $currentDocDate,
         string $officialUrl,
-        ?bool $isDoc
+        ?bool $isDoc,
+        array $targetUrls = []
     ) {
         $this->documentUrl = $documentUrl;
         $this->targetUrl = $targetUrl;
@@ -76,6 +84,9 @@ final class ScenarioParams
         $this->currentDocDate = $currentDocDate;
         $this->officialUrl = $officialUrl;
         $this->isDoc = $isDoc;
+        $this->targetUrls = $targetUrls !== []
+            ? $targetUrls
+            : ($targetUrl !== '' ? [$targetUrl] : []);
     }
 
     /**
@@ -91,13 +102,31 @@ final class ScenarioParams
             $params = [];
         }
 
+        $targetRaw = $params['target_url'] ?? '';
+        $targetUrls = [];
+        if (is_array($targetRaw)) {
+            foreach ($targetRaw as $url) {
+                $url = trim((string) $url);
+                if ($url !== '') {
+                    $targetUrls[] = $url;
+                }
+            }
+            $targetUrl = $targetUrls[0] ?? '';
+        } else {
+            $targetUrl = trim((string) $targetRaw);
+            if ($targetUrl !== '') {
+                $targetUrls[] = $targetUrl;
+            }
+        }
+
         return new self(
             trim((string) ($params['document_url'] ?? '')),
-            trim((string) ($params['target_url'] ?? '')),
+            $targetUrl,
             self::parseTargetWords($params['target_words'] ?? null),
             self::parseCurrentDocDate($params['current_doc_date'] ?? null),
             trim((string) ($params['official_url'] ?? '')),
-            array_key_exists('is_doc', $params) ? (bool) $params['is_doc'] : null,
+            self::parseBool($params['is_doc'] ?? null),
+            $targetUrls,
         );
     }
 
@@ -119,6 +148,16 @@ final class ScenarioParams
     public function getTargetUrl(): string
     {
         return $this->targetUrl;
+    }
+
+    /**
+     * Список страниц стороннего сайта.
+     *
+     * @return string[]
+     */
+    public function getTargetUrls(): array
+    {
+        return $this->targetUrls;
     }
 
     /**
@@ -162,6 +201,33 @@ final class ScenarioParams
     }
 
     /**
+     * Разбирает is_doc: boolean, строки "true"/"false", иначе null.
+     *
+     * @param mixed $value Значение из JSON.
+     * @return bool|null
+     */
+    private static function parseBool(mixed $value): ?bool
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        if (is_bool($value)) {
+            return $value;
+        }
+
+        $raw = strtolower(trim((string) $value));
+        if ($raw === 'true') {
+            return true;
+        }
+        if ($raw === 'false') {
+            return false;
+        }
+
+        return null;
+    }
+
+    /**
      * Разбирает target_words: строку FALSE, false и пустое — в null.
      *
      * @param mixed $value Значение из JSON.
@@ -169,7 +235,7 @@ final class ScenarioParams
      */
     private static function parseTargetWords(mixed $value): ?string
     {
-        if ($value === null || $value === false) {
+        if ($value === null || $value === false || is_array($value)) {
             return null;
         }
 

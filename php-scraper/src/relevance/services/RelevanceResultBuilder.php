@@ -346,6 +346,45 @@ final class RelevanceResultBuilder
     }
 
     /**
+     * Собирает результат «актуален без сравнения».
+     *
+     * Нужен сценариям, где внешний источник считается актуальным по
+     * определению: сравнение с ГИСП не выполняется. Даты остаются
+     * null, текст страницы или файла передаётся для LLM.
+     *
+     * @param string      $measureId    ID меры в ГИСП.
+     * @param string      $documentName Название документа из карточки ГИСП.
+     * @param string      $gispUrl      Ссылка на документ в ГИСП (из JSON).
+     * @param string      $scenario     Имя сценария проверки актуальности.
+     * @param string|null $sourceUrl    Ссылка на источник контента.
+     * @param string|null $textContent  Текст для LLM.
+     * @param string|null $comment      Комментарий для оператора.
+     * @return DocumentRelevanceResult Результат проверки.
+     */
+    public function buildActualWithoutComparison(
+        string $measureId,
+        string $documentName,
+        string $gispUrl,
+        string $scenario,
+        ?string $sourceUrl,
+        ?string $textContent,
+        ?string $comment = null
+    ): DocumentRelevanceResult {
+        return new DocumentRelevanceResult(
+            measureId: $measureId,
+            documentName: $documentName,
+            gispUrl: $gispUrl,
+            scenario: $scenario,
+            dateFromGisp: null,
+            dateFromTarget: null,
+            status: DocumentRelevanceResult::STATUS_ACTUAL,
+            sourceUrl: $sourceUrl,
+            comment: $comment,
+            textContent: $textContent,
+        );
+    }
+
+    /**
      * Собирает результат со статусом «ошибка».
      *
      * Используется, когда обработка документа не удалась: не задан
