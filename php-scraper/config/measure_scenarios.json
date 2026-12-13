@@ -238,9 +238,13 @@
                         },
                         {
                             "GISP_url": "https://rck36.ru/",
-                            "scenario": "untraceable_DOC",
-                            "params": {},
-                            "comment": "Заменить. Назначить сценарий other_act_offline_update_Link после реализации сценария. target_url=https://rck36.ru/o-proekte/, is_doc=false, target_words=FALSE."
+                            "scenario": "other_act_offline_update_Link",
+                            "params": {
+                                "target_url": "https://rck36.ru/o-proekte/",
+                                "is_doc": false,
+                                "target_words": "FALSE"
+                            },
+                            "comment": ""
                         }
                     ]
                 },
