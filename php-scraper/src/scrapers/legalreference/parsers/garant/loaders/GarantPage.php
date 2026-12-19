@@ -25,11 +25,13 @@ namespace GispScraper\scrapers\legalreference\parsers\garant\loaders;
  * навигация и проверка доступа одинаковы.
  */
 
-use Facebook\WebDriver\WebDriverBy;
+use GispScraper\helpers\HtmlNormalizer;
 use GispScraper\helpers\Logger;
 use GispScraper\helpers\selenium\DriverHolder;
 use GispScraper\helpers\selenium\PageLoader;
 use GispScraper\scrapers\legalreference\helpers\UrlHelper;
+use GuzzleHttp\Client;
+use Symfony\Component\DomCrawler\Crawler;
 
 /**
  * Класс GarantPage — Selenium-обёртка над страницей Гаранта.
@@ -71,6 +73,30 @@ final class GarantPage
     private PageLoader $pageLoader;
 
     /**
+     * HTTP-клиент для последующих страниц после получения cookies.
+     * @var Client
+     */
+    private Client $httpClient;
+
+    /**
+     * Cookies Selenium-сессии для HTTP-переходов.
+     * @var string[]
+     */
+    private array $cookies = [];
+
+    /**
+     * User-Agent Selenium-сессии.
+     * @var string
+     */
+    private string $userAgent = '';
+
+    /**
+     * URL текущей страницы.
+     * @var string
+     */
+    private string $currentUrl = '';
+
+    /**
      * Таймаут ожидания появления блока текста (сек).
      * @var int
      */
@@ -94,15 +120,18 @@ final class GarantPage
      * @param DriverHolder $driverHolder Держатель Selenium WebDriver.
      * @param PageLoader   $pageLoader   Загрузчик страниц.
      * @param int          $waitTimeout  Таймаут ожидания блока текста (сек).
+     * @param Client       $httpClient   HTTP-клиент для последующих страниц.
      */
     public function __construct(
         DriverHolder $driverHolder,
         PageLoader $pageLoader,
-        int $waitTimeout
+        int $waitTimeout,
+        Client $httpClient
     ) {
         $this->driverHolder = $driverHolder;
         $this->pageLoader = $pageLoader;
         $this->waitTimeout = $waitTimeout;
+        $this->httpClient = $httpClient;
     }
 
     /**
@@ -143,7 +172,9 @@ final class GarantPage
         }
 
         $this->currentHtml = $html;
+        $this->currentUrl = $url;
         $this->isFirst = true;
+        $this->rememberSession();
 
         return $this->currentHtml;
     }
@@ -166,20 +197,21 @@ final class GarantPage
             return null;
         }
 
-        // DDoS-Guard пропускает первую страницу в новой сессии, но
-        // следующая навигация в той же сессии требует ручную проверку.
-        // Поэтому следующую страницу открываем в новой Selenium-сессии.
-        Logger::log("GarantPage: новая Selenium-сессия для перехода на {$href}");
-        if (!$this->driverHolder->recreate()) {
-            Logger::log("GarantPage: не удалось пересоздать сессию для {$href}");
-            return null;
-        }
+        $html = $this->fetchViaHttp($href);
+        if ($html === null) {
+            // Если HTTP-сессия не сработала, возвращаемся к Selenium.
+            Logger::log("GarantPage: HTTP-переход не сработал для {$href}, новая Selenium-сессия");
+            if (!$this->driverHolder->recreate()) {
+                Logger::log("GarantPage: не удалось пересоздать сессию для {$href}");
+                return null;
+            }
 
-        $html = $this->pageLoader->loadPage(
-            $href,
-            self::CONTENT_SELECTOR,
-            $this->waitTimeout
-        );
+            $html = $this->pageLoader->loadPage(
+                $href,
+                self::CONTENT_SELECTOR,
+                $this->waitTimeout
+            );
+        }
 
         if ($html === null) {
             Logger::log("GarantPage: не удалось перейти на {$href}");
@@ -187,9 +219,84 @@ final class GarantPage
         }
 
         $this->currentHtml = $html;
+        $this->currentUrl = $href;
         $this->isFirst = false;
 
         return $this->currentHtml;
+    }
+
+    /**
+     * Запоминает cookies и User-Agent текущей Selenium-сессии.
+     *
+     * @return void
+     */
+    private function rememberSession(): void
+    {
+        $this->cookies = [];
+        try {
+            $driver = $this->driverHolder->getDriver();
+            $this->userAgent = (string) $driver->executeScript('return navigator.userAgent');
+            foreach ($driver->manage()->getCookies() as $cookie) {
+                $this->cookies[] = $cookie->getName() . '=' . $cookie->getValue();
+            }
+        } catch (\Throwable $e) {
+            Logger::log("GarantPage: не удалось забрать cookies Selenium: " . $e->getMessage());
+        }
+    }
+
+    /**
+     * Загружает следующую страницу через HTTP с cookies Selenium.
+     *
+     * @param string $url URL страницы.
+     * @return string|null HTML в UTF-8 или null при ошибке.
+     */
+    private function fetchViaHttp(string $url): ?string
+    {
+        if ($this->cookies === []) {
+            return null;
+        }
+
+        try {
+            $response = $this->httpClient->get($url, [
+                'http_errors' => false,
+                'timeout' => 30,
+                'headers' => [
+                    'User-Agent' => $this->userAgent !== '' ? $this->userAgent : 'Mozilla/5.0',
+                    'Accept' => 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+                    'Accept-Language' => 'ru-RU,ru;q=0.9,en;q=0.8',
+                    'Referer' => $this->currentUrl,
+                    'Cookie' => implode('; ', $this->cookies),
+                ],
+            ]);
+
+            if ($response->getStatusCode() !== 200) {
+                Logger::log(
+                    "GarantPage: HTTP-статус {$response->getStatusCode()} для {$url}"
+                );
+                return null;
+            }
+
+            $html = (string) $response->getBody();
+            $charsetSource = $response->getHeaderLine('Content-Type') . ' ' . $html;
+            if (preg_match('/charset\s*=\s*["\']?(windows-1251|cp1251)/i', $charsetSource, $matches)) {
+                $html = mb_convert_encoding($html, 'UTF-8', 'Windows-1251');
+            }
+
+            if (str_contains($html, 'DDOS-GUARD')
+                || str_contains($html, 'Checking your browser')
+                || str_contains($html, 'Проверка браузера')
+                || !str_contains($html, 'id="doc_content"')
+            ) {
+                return null;
+            }
+
+            return $html;
+        } catch (\Throwable $e) {
+            Logger::log(
+                "GarantPage: HTTP-ошибка для {$url}: " . $e->getMessage()
+            );
+            return null;
+        }
     }
 
     /**
@@ -265,27 +372,28 @@ final class GarantPage
      */
     private function extractHref(string $selector): ?string
     {
-        $driver = $this->driverHolder->getDriver();
+        if ($this->currentHtml === '') {
+            return null;
+        }
 
         try {
-            $elements = $driver->findElements(
-                WebDriverBy::cssSelector($selector)
+            $crawler = new Crawler(
+                HtmlNormalizer::prepareForDomParser($this->currentHtml)
             );
+            $nodes = $crawler->filter($selector);
+            if ($nodes->count() === 0) {
+                return null;
+            }
+
+            $href = (string) $nodes->first()->attr('href');
         } catch (\Throwable $e) {
             return null;
         }
 
-        if (empty($elements)) {
-            return null;
-        }
-
-        $href = (string)$elements[0]->getAttribute('href');
         if ($href === '') {
             return null;
         }
 
-        $currentUrl = (string)$driver->getCurrentURL();
-
-        return UrlHelper::toAbsoluteUrl($href, $currentUrl);
+        return UrlHelper::toAbsoluteUrl($href, $this->currentUrl);
     }
 }

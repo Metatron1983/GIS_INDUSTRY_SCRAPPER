@@ -163,6 +163,7 @@ final class LegalSystemProviderFactory
             $this->deps->driverHolderGarant,
             $this->deps->pageLoaderGarant,
             (int) $config['wait_timeout'],
+            $this->deps->httpClient,
         );
 
         return new GarantOnlineUpdateParser(
