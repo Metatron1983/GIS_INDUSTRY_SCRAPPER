@@ -3,7 +3,7 @@
 namespace GispScraper\relevance\scenarios\frp_online_update;
 
 use GispScraper\core\DateExtractor;
-use GispScraper\core\FileTextReader;
+use GispScraper\core\interfaces\FileTextReaderInterface;
 use GispScraper\relevance\interfaces\ParserInterface;
 use GispScraper\relevance\interfaces\ScenarioFactoryInterface;
 
@@ -20,7 +20,7 @@ final class FrpOnlineUpdateFactory implements ScenarioFactoryInterface
      * Читатель текста из файлов.
      * @var FileTextReader
      */
-    private FileTextReader $fileTextReader;
+    private FileTextReaderInterface $fileTextReader;
 
     /**
      * Извлекатель дат.
@@ -31,11 +31,11 @@ final class FrpOnlineUpdateFactory implements ScenarioFactoryInterface
     /**
      * Конструктор.
      *
-     * @param FileTextReader $fileTextReader Читатель текста.
+     * @param FileTextReaderInterface $fileTextReader Читатель текста.
      * @param DateExtractor  $dateExtractor  Извлекатель дат.
      */
     public function __construct(
-        FileTextReader $fileTextReader,
+        FileTextReaderInterface $fileTextReader,
         DateExtractor $dateExtractor
     ) {
         $this->fileTextReader = $fileTextReader;

@@ -2,9 +2,10 @@
 
 namespace GispScraper\relevance\services;
 
-use GispScraper\core\FileTextReader;
+use GispScraper\core\interfaces\FileTextReaderInterface;
 use GispScraper\helpers\Logger;
 use GispScraper\relevance\dto\DocumentsContentComparisonResult;
+use GispScraper\relevance\interfaces\DocumentsContentComparatorInterface;
 
 /**
  * @file
@@ -42,7 +43,7 @@ use GispScraper\relevance\dto\DocumentsContentComparisonResult;
 /**
  * Класс DocumentsContentComparator — сравнение содержимого двух документов.
  */
-final class DocumentsContentComparator
+final class DocumentsContentComparator implements DocumentsContentComparatorInterface
 {
     /**
      * Порог схожести (в процентах) для режима с OCR.
@@ -67,7 +68,7 @@ final class DocumentsContentComparator
      * Читатель текста из файлов.
      * @var FileTextReader
      */
-    private FileTextReader $fileTextReader;
+    private FileTextReaderInterface $fileTextReader;
 
     /**
      * Конструктор.
@@ -75,7 +76,7 @@ final class DocumentsContentComparator
      * @param FileTextReader $fileTextReader Читатель текста из файлов
      *                                       (включая OCR-фолбэк для сканов).
      */
-    public function __construct(FileTextReader $fileTextReader)
+    public function __construct(FileTextReaderInterface $fileTextReader)
     {
         $this->fileTextReader = $fileTextReader;
     }

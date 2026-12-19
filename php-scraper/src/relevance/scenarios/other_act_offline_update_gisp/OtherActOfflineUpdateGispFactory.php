@@ -3,7 +3,7 @@
 namespace GispScraper\relevance\scenarios\other_act_offline_update_gisp;
 
 use GispScraper\core\DateExtractor;
-use GispScraper\core\FileTextReader;
+use GispScraper\core\interfaces\FileTextReaderInterface;
 use GispScraper\infrastructure\FilesProviderFactory;
 use GispScraper\relevance\interfaces\ParserInterface;
 use GispScraper\relevance\interfaces\ScenarioFactoryInterface;
@@ -30,7 +30,7 @@ final class OtherActOfflineUpdateGispFactory implements ScenarioFactoryInterface
      * Читатель текста из файлов.
      * @var FileTextReader
      */
-    private FileTextReader $fileTextReader;
+    private FileTextReaderInterface $fileTextReader;
 
     /**
      * Извлекатель дат.
@@ -47,7 +47,7 @@ final class OtherActOfflineUpdateGispFactory implements ScenarioFactoryInterface
      */
     public function __construct(
         FilesProviderFactory $filesProviderFactory,
-        FileTextReader $fileTextReader,
+        FileTextReaderInterface $fileTextReader,
         DateExtractor $dateExtractor
     ) {
         $this->filesProviderFactory = $filesProviderFactory;

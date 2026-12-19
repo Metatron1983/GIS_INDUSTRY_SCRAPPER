@@ -41,6 +41,7 @@ use GispScraper\helpers\selenium\DriverHolder;
 use GispScraper\helpers\selenium\HumanEmulator;
 use GispScraper\helpers\selenium\PageLoader;
 use GispScraper\helpers\UrlNormalizer;
+use GispScraper\infrastructure\Config;
 use GispScraper\infrastructure\Dependencies;
 use GispScraper\infrastructure\FilesProviderFactory;
 use GispScraper\infrastructure\LegalSystemProviderFactory;
@@ -71,7 +72,7 @@ return (static function (bool $withCookieJar): array {
     // КОНФИГ
     // ============================================
 
-    $config = require __DIR__ . '/../config/config.php';
+    $config = new Config(require __DIR__ . '/../config/config.php');
 
     // ============================================
     // БАЗА ДАННЫХ
@@ -172,6 +173,11 @@ return (static function (bool $withCookieJar): array {
     // и падает по таймауту. eager возвращает управление после
     // построения DOM, чего достаточно для парсинга.
     $seleniumConfigGarant = $config['selenium'];
+    // DDoS-Guard пропускает только реальный Chrome в headful-режиме.
+    $seleniumConfigGarant['browser'] = 'chrome';
+    $seleniumConfigGarant['browser_rotation'] = false;
+    $seleniumConfigGarant['browser_list'] = null;
+    $seleniumConfigGarant['headless'] = false;
     $seleniumConfigGarant['page_load_strategy'] = 'eager';
     $seleniumConfigGarant['page_load_strategy_rotation'] = false;
     $seleniumConfigGarant['page_load_strategy_list'] = null;

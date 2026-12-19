@@ -7,6 +7,7 @@
 php-scraper/vendor/
 php-scraper/storage/
 php-scraper/version/
+php-scraper/.phpunit.cache/
 n8n/
 mysql/
 _delta_tmp/

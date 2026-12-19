@@ -27,6 +27,7 @@ namespace GispScraper\scrapers\gisp\orchestrators;
  * компонентов. Это соответствует принципу Single Responsibility.
  */
 
+use GispScraper\infrastructure\Config;
 use GispScraper\helpers\Logger;
 use GispScraper\helpers\FileDownloader;
 use GispScraper\helpers\FileHelper;
@@ -70,7 +71,7 @@ class DownloaderOrchestrator implements DownloaderInterface
      * Конфигурация проекта (пути, base_url и т.п.).
      * @var array
      */
-    private array $config;
+    private Config $config;
 
     /**
      * Конструктор.
@@ -88,7 +89,7 @@ class DownloaderOrchestrator implements DownloaderInterface
         DocumentValidatorInterface $validator,
         FileNamer $namer,
         DocumentRepository $repository,
-        array $config
+        Config $config
     ) {
         $this->fileDownloader = $fileDownloader;
         $this->validator = $validator;

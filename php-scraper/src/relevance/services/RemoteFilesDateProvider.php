@@ -7,6 +7,7 @@ use GispScraper\helpers\FileDownloader;
 use GispScraper\helpers\FileHelper;
 use GispScraper\helpers\Logger;
 use GispScraper\relevance\dto\RemoteFilesDateResult;
+use GispScraper\relevance\interfaces\FileLinkCollectorInterface;
 use GispScraper\relevance\repositories\OtherSitesDocumentsRepository;
 use GispScraper\scrapers\gisp\repositories\DocumentRepository;
 use GispScraper\scrapers\legalreference\downloaders\FileNamer;
@@ -74,7 +75,7 @@ final class RemoteFilesDateProvider
      * Сборщик ссылок на файлы.
      * @var FileLinkCollector
      */
-    private FileLinkCollector $fileLinkCollector;
+    private FileLinkCollectorInterface $fileLinkCollector;
 
     /**
      * Скачивание файлов по URL.
@@ -147,7 +148,7 @@ final class RemoteFilesDateProvider
      */
     public function __construct(
         WebPageFetcher $webPageFetcher,
-        FileLinkCollector $fileLinkCollector,
+        FileLinkCollectorInterface $fileLinkCollector,
         FileDownloader $fileDownloader,
         FileDateResolver $fileDateResolver,
         FileNamer $fileNamer,

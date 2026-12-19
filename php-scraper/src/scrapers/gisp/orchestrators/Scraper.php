@@ -26,8 +26,9 @@ namespace GispScraper\scrapers\gisp\orchestrators;
  * HumanEmulator и парсеры не пересоздают драйвер самостоятельно.
  */
 
-use GispScraper\helpers\Logger;
+use GispScraper\infrastructure\Config;
 use GispScraper\helpers\FileHelper;
+use GispScraper\helpers\Logger;
 use PDO;
 use GuzzleHttp\Client;
 use GispScraper\helpers\selenium\DriverHolder;
@@ -69,7 +70,7 @@ class Scraper
      * Конфигурация проекта.
      * @var array
      */
-    private array $config;
+    private Config $config;
 
     /**
      * Подключение к базе данных.
@@ -154,7 +155,7 @@ class Scraper
      * @param NpaParser $npaParser
      */
     public function __construct(
-        array $config,
+        Config $config,
         PDO $db,
         Client $client,
         DriverHolder $driverHolder,

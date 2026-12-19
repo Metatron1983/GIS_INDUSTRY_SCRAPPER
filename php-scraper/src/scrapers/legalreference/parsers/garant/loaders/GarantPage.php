@@ -124,6 +124,20 @@ final class GarantPage
         );
 
         if ($html === null) {
+            // Первая страница тоже может получить ручную проверку
+            // DDoS-Guard; в новой сессии проверка обычно проходит
+            // автоматически.
+            Logger::log("GarantPage: повтор открытия {$url} в новой Selenium-сессии");
+            if ($this->driverHolder->recreate()) {
+                $html = $this->pageLoader->loadPage(
+                    $url,
+                    self::CONTENT_SELECTOR,
+                    $this->waitTimeout
+                );
+            }
+        }
+
+        if ($html === null) {
             Logger::log("GarantPage: не удалось открыть {$url}");
             return null;
         }
@@ -149,6 +163,15 @@ final class GarantPage
     {
         $href = $this->findNextHref();
         if ($href === null) {
+            return null;
+        }
+
+        // DDoS-Guard пропускает первую страницу в новой сессии, но
+        // следующая навигация в той же сессии требует ручную проверку.
+        // Поэтому следующую страницу открываем в новой Selenium-сессии.
+        Logger::log("GarantPage: новая Selenium-сессия для перехода на {$href}");
+        if (!$this->driverHolder->recreate()) {
+            Logger::log("GarantPage: не удалось пересоздать сессию для {$href}");
             return null;
         }
 

@@ -2,28 +2,53 @@
 
 namespace GispScraper\helpers;
 
-/**
- * @file
- * Простой класс для логирования сообщений в консоль с временной меткой.
- * Используется во всех модулях проекта для единообразного вывода отладочной информации.
- */
+use Psr\Log\LoggerInterface;
 
 /**
- * Класс Logger предоставляет статический метод log для вывода сообщений
- * в стандартный вывод с префиксом в виде временной метки [Y-m-d H:i:s].
- * Используется для отслеживания хода выполнения скраппера, ошибок и отладки.
+ * @file
+ * Статическая обёртка для логгера.
+ *
+ * Старые вызовы Logger::log() сохранены для совместимости. Внутри
+ * используется PSR-3 логгер (по умолчанию PsrLogger). Его можно
+ * заменить через setLogger().
  */
 class Logger
 {
     /**
-     * Выводит сообщение в консоль с временной меткой.
+     * PSR-3 логгер.
+     * @var LoggerInterface|null
+     */
+    private static ?LoggerInterface $logger = null;
+
+    /**
+     * Устанавливает PSR-3 логгер.
      *
-     * @param string $msg Текст сообщения для логирования
-     *
+     * @param LoggerInterface $logger Логгер.
      * @return void
      */
-    public static function log($msg)
+    public static function setLogger(LoggerInterface $logger): void
     {
-        echo '[' . date('Y-m-d H:i:s') . '] ' . $msg . PHP_EOL;
+        self::$logger = $logger;
+    }
+
+    /**
+     * Записывает сообщение через PSR-3 логгер.
+     *
+     * @param mixed $msg Сообщение.
+     * @return void
+     */
+    public static function log($msg): void
+    {
+        self::logger()->info((string) $msg);
+    }
+
+    /**
+     * Возвращает текущий логгер.
+     *
+     * @return LoggerInterface
+     */
+    private static function logger(): LoggerInterface
+    {
+        return self::$logger ??= new PsrLogger();
     }
 }

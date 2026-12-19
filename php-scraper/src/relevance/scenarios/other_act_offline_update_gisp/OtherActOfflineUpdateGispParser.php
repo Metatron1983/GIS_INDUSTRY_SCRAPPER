@@ -3,11 +3,11 @@
 namespace GispScraper\relevance\scenarios\other_act_offline_update_gisp;
 
 use GispScraper\core\DateExtractor;
-use GispScraper\core\FileTextReader;
+use GispScraper\core\interfaces\FileTextReaderInterface;
 use GispScraper\helpers\Logger;
 use GispScraper\relevance\dto\DocumentRelevanceResult;
+use GispScraper\relevance\interfaces\DocumentsContentComparatorInterface;
 use GispScraper\relevance\interfaces\ParserInterface;
-use GispScraper\relevance\services\DocumentsContentComparator;
 use GispScraper\relevance\services\ExtractedDateProvider;
 use GispScraper\relevance\services\RelevanceResultBuilder;
 use GispScraper\relevance\services\RemoteFilesDateProvider;
@@ -81,7 +81,7 @@ final class OtherActOfflineUpdateGispParser implements ParserInterface
      * Сравнение содержимого документов.
      * @var DocumentsContentComparator
      */
-    private DocumentsContentComparator $contentComparator;
+    private DocumentsContentComparatorInterface $contentComparator;
 
     /**
      * Сборщик результата: сравнение дат или содержимого + DTO.
@@ -93,7 +93,7 @@ final class OtherActOfflineUpdateGispParser implements ParserInterface
      * Читатель текста из файлов (для передачи текста в LLM).
      * @var FileTextReader
      */
-    private FileTextReader $fileTextReader;
+    private FileTextReaderInterface $fileTextReader;
 
     /**
      * Извлекатель дат (нормализация current_doc_date).
@@ -106,7 +106,7 @@ final class OtherActOfflineUpdateGispParser implements ParserInterface
      *
      * @param ExtractedDateProvider     $extractedDateProvider     Поставщик даты файла ГИСП.
      * @param RemoteFilesDateProvider   $remoteFilesDateProvider   Поставщик файла и даты с сайта.
-     * @param DocumentsContentComparator $contentComparator        Сравнение содержимого.
+     * @param DocumentsContentComparatorInterface $contentComparator        Сравнение содержимого.
      * @param RelevanceResultBuilder    $resultBuilder             Сборщик итогового DTO.
      * @param FileTextReader            $fileTextReader            Читатель текста из файлов.
      * @param DateExtractor             $dateExtractor             Извлекатель дат.
@@ -114,9 +114,9 @@ final class OtherActOfflineUpdateGispParser implements ParserInterface
     public function __construct(
         ExtractedDateProvider $extractedDateProvider,
         RemoteFilesDateProvider $remoteFilesDateProvider,
-        DocumentsContentComparator $contentComparator,
+        DocumentsContentComparatorInterface $contentComparator,
         RelevanceResultBuilder $resultBuilder,
-        FileTextReader $fileTextReader,
+        FileTextReaderInterface $fileTextReader,
         DateExtractor $dateExtractor
     ) {
         $this->extractedDateProvider = $extractedDateProvider;

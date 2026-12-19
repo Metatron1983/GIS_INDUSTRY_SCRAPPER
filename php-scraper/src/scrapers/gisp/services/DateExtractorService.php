@@ -9,8 +9,9 @@ namespace GispScraper\scrapers\gisp\services;
  */
 
 use PDO;
-use GispScraper\core\FileTextReader;
+use GispScraper\core\interfaces\FileTextReaderInterface;
 use GispScraper\core\DateExtractor;
+use GispScraper\core\FileTextReader;
 use GispScraper\helpers\Logger;
 use GispScraper\scrapers\gisp\interfaces\DateExtractorServiceInterface;
 use GispScraper\scrapers\gisp\repositories\DocumentRepository;
@@ -23,7 +24,7 @@ use Throwable;
 class DateExtractorService implements DateExtractorServiceInterface
 {
     private PDO $db;
-    private FileTextReader $reader;
+    private FileTextReaderInterface $reader;
     private DateExtractor $extractor;
     private ?DocumentRepository $documentRepository;
 
@@ -37,7 +38,7 @@ class DateExtractorService implements DateExtractorServiceInterface
      */
     public function __construct(
         PDO $db,
-        ?FileTextReader $reader = null,
+        ?FileTextReaderInterface $reader = null,
         ?DateExtractor $extractor = null,
         ?DocumentRepository $documentRepository = null
     ) {

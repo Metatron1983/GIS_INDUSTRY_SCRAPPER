@@ -50,6 +50,7 @@ final class CapabilitiesBuilder
                 if (!empty($firefoxArgs)) {
                     $firefoxOptions->addArguments($firefoxArgs);
                 }
+                $firefoxOptions->setPreference('dom.webdriver.enabled', false);
                 $capabilities->setCapability(FirefoxOptions::CAPABILITY, $firefoxOptions);
                 break;
             case 'edge':
@@ -60,6 +61,7 @@ final class CapabilitiesBuilder
                 $edgeArgs = [
                     '--no-sandbox',
                     '--disable-dev-shm-usage',
+                    '--disable-blink-features=AutomationControlled',
                     "--window-size={$windowSize}",
                     "--lang={$language}",
                 ];
@@ -70,6 +72,8 @@ final class CapabilitiesBuilder
                     $edgeArgs = array_merge($edgeArgs, $options);
                 }
                 $chromeOptions->addArguments($edgeArgs);
+                $chromeOptions->setExperimentalOption('excludeSwitches', ['enable-automation']);
+                $chromeOptions->setExperimentalOption('useAutomationExtension', false);
                 $capabilities->setCapability('ms:edgeOptions', $chromeOptions);
                 break;
             case 'chrome':
@@ -82,7 +86,13 @@ final class CapabilitiesBuilder
                 if (!empty($options)) {
                     $chromeOptions->addArguments($options);
                 }
-                $chromeOptions->addArguments(["--window-size={$windowSize}", "--lang={$language}"]);
+                $chromeOptions->addArguments([
+                    '--disable-blink-features=AutomationControlled',
+                    "--window-size={$windowSize}",
+                    "--lang={$language}",
+                ]);
+                $chromeOptions->setExperimentalOption('excludeSwitches', ['enable-automation']);
+                $chromeOptions->setExperimentalOption('useAutomationExtension', false);
                 $capabilities->setCapability(ChromeOptions::CAPABILITY, $chromeOptions);
                 break;
         }

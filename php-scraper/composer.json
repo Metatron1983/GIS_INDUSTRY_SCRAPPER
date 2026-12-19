@@ -5,11 +5,18 @@
         "symfony/css-selector": "^6.0",
         "php-webdriver/webdriver": "^1.0",
         "tigusigalpa/yandexgpt-php": "^1.0",
-        "phpoffice/phpspreadsheet": "^1.29"   
+        "phpoffice/phpspreadsheet": "^1.29",
+        "psr/log": "^3.0"
     },
     "autoload": {
         "psr-4": {
             "GispScraper\\": "src/"
         }
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^10.5"
+    },
+    "scripts": {
+        "test": "vendor/bin/phpunit"
     }
 }

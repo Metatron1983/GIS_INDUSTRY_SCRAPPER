@@ -3,7 +3,7 @@
 namespace GispScraper\infrastructure;
 
 use GispScraper\core\DateExtractor;
-use GispScraper\core\FileTextReader;
+use GispScraper\core\interfaces\FileTextReaderInterface;
 use GispScraper\helpers\interfaces\DocumentValidatorInterface;
 use GispScraper\helpers\FileDownloader;
 use GispScraper\helpers\FileNameSanitizer;
@@ -52,7 +52,7 @@ final class Dependencies
         public readonly FileDownloader $fileDownloader,
         public readonly DocumentValidatorInterface $documentValidator,
         public readonly FileNameSanitizer $fileNameSanitizer,
-        public readonly FileTextReader $fileTextReader,
+        public readonly FileTextReaderInterface $fileTextReader,
         public readonly DateExtractor $dateExtractor,
         public readonly DriverHolder $driverHolder,
         public readonly PageLoader $pageLoader,
@@ -63,7 +63,7 @@ final class Dependencies
         public readonly string $documentsPath,
         public readonly string $tempPath,
         public readonly int $folderPermissions,
-        public readonly array $config,
+        public readonly Config $config,
     ) {
     }
 

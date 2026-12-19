@@ -7,6 +7,7 @@ namespace GispScraper\scrapers\gisp\services;
  * Содержит класс MeasureFetcher для получения списка мер с пагинацией.
  */
 
+use GispScraper\infrastructure\Config;
 use GispScraper\helpers\Logger;
 use GispScraper\scrapers\gisp\helpers\HtmlFetcher;
 use GispScraper\scrapers\gisp\parsers\MeasureListParser;
@@ -20,7 +21,7 @@ use GispScraper\scrapers\gisp\interfaces\MeasureFetcherInterface;
 class MeasureFetcher implements MeasureFetcherInterface
 {
     private HtmlFetcher $htmlFetcher;
-    private array $config;
+    private Config $config;
 
     /**
      * Конструктор.
@@ -28,7 +29,7 @@ class MeasureFetcher implements MeasureFetcherInterface
      * @param HtmlFetcher $htmlFetcher
      * @param array $config
      */
-    public function __construct(HtmlFetcher $htmlFetcher, array $config)
+    public function __construct(HtmlFetcher $htmlFetcher, Config $config)
     {
         $this->htmlFetcher = $htmlFetcher;
         $this->config = $config;

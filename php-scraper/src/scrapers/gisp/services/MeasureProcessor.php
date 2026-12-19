@@ -30,6 +30,7 @@ use Facebook\WebDriver\Remote\RemoteWebDriver;
 use Facebook\WebDriver\WebDriverBy;
 use Facebook\WebDriver\WebDriverExpectedCondition;
 use GispScraper\helpers\Logger;
+use GispScraper\infrastructure\Config;
 use GispScraper\helpers\selenium\DriverHolder;
 use GispScraper\scrapers\gisp\parsers\MeasureDetailParser;
 use GispScraper\scrapers\gisp\parsers\TabParser;
@@ -67,7 +68,7 @@ class MeasureProcessor implements MeasureProcessorInterface
     private DownloaderInterface $downloader;
     private DateExtractorServiceInterface $dateExtractorService;
     private DriverHolder $driverHolder;
-    private array $config;
+    private Config $config;
     private CardScenarioMatcher $cardScenarioMatcher;
     private DownloadableLinksFilter $downloadableLinksFilter;
     private MeasureRelevanceRunner $relevanceRunner;
@@ -111,7 +112,7 @@ class MeasureProcessor implements MeasureProcessorInterface
         RelevanceChecker $relevanceChecker,
         ScenarioMatcher $scenarioMatcher,
         DriverHolder $driverHolder,
-        array $config,
+        Config $config,
         UrlNormalizer $urlNormalizer,
         DocumentRepository $documentRepository
     ) {

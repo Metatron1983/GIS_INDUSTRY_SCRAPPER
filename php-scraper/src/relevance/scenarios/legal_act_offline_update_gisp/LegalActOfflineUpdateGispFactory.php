@@ -3,7 +3,7 @@
 namespace GispScraper\relevance\scenarios\legal_act_offline_update_gisp;
 
 use GispScraper\core\DateExtractor;
-use GispScraper\core\FileTextReader;
+use GispScraper\core\interfaces\FileTextReaderInterface;
 use GispScraper\infrastructure\LegalSystemProviderFactory;
 use GispScraper\relevance\interfaces\ParserInterface;
 use GispScraper\relevance\interfaces\ScenarioFactoryInterface;
@@ -31,7 +31,7 @@ final class LegalActOfflineUpdateGispFactory implements ScenarioFactoryInterface
      * Читатель текста из файлов.
      * @var FileTextReader
      */
-    private FileTextReader $fileTextReader;
+    private FileTextReaderInterface $fileTextReader;
 
     /**
      * Извлекатель дат.
@@ -48,7 +48,7 @@ final class LegalActOfflineUpdateGispFactory implements ScenarioFactoryInterface
      */
     public function __construct(
         LegalSystemProviderFactory $legalSystemProviderFactory,
-        FileTextReader $fileTextReader,
+        FileTextReaderInterface $fileTextReader,
         DateExtractor $dateExtractor
     ) {
         $this->legalSystemProviderFactory = $legalSystemProviderFactory;

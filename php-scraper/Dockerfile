@@ -14,6 +14,7 @@ WORKDIR /var/www/html
 
 # ИЗМЕНЕНО: composer.json теперь лежит в корне php-scraper/
 COPY composer.json /var/www/html/composer.json
+COPY composer.lock /var/www/html/composer.lock
 RUN composer install --no-interaction --prefer-dist  
 RUN composer dump-autoload --no-interaction --optimize
 

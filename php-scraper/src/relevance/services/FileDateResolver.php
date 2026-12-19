@@ -3,7 +3,7 @@
 namespace GispScraper\relevance\services;
 
 use GispScraper\core\DateExtractor;
-use GispScraper\core\FileTextReader;
+use GispScraper\core\interfaces\FileTextReaderInterface;
 use GispScraper\helpers\Logger;
 
 /**
@@ -51,7 +51,7 @@ final class FileDateResolver
      * Читатель текста из файлов.
      * @var FileTextReader
      */
-    private FileTextReader $fileTextReader;
+    private FileTextReaderInterface $fileTextReader;
 
     /**
      * Извлекатель дат из текста.
@@ -73,7 +73,7 @@ final class FileDateResolver
      * @param DocumentValueResolver $valueResolver  Определение значения документа.
      */
     public function __construct(
-        FileTextReader $fileTextReader,
+        FileTextReaderInterface $fileTextReader,
         DateExtractor $dateExtractor,
         DocumentValueResolver $valueResolver
     ) {

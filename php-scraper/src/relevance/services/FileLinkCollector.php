@@ -3,6 +3,7 @@
 namespace GispScraper\relevance\services;
 
 use GispScraper\core\DateExtractor;
+use GispScraper\relevance\interfaces\FileLinkCollectorInterface;
 use GispScraper\helpers\Logger;
 use GispScraper\scrapers\legalreference\helpers\UrlHelper;
 use RuntimeException;
@@ -67,7 +68,7 @@ use Symfony\Component\DomCrawler\Crawler;
 /**
  * Класс FileLinkCollector — сбор ссылок на файлы со страницы.
  */
-final class FileLinkCollector
+final class FileLinkCollector implements FileLinkCollectorInterface
 {
     /**
      * Расширения файлов, которые считаем документами.

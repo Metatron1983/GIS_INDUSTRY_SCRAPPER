@@ -3,7 +3,7 @@
 namespace GispScraper\relevance\scenarios;
 
 use GispScraper\core\DateExtractor;
-use GispScraper\core\FileTextReader;
+use GispScraper\core\interfaces\FileTextReaderInterface;
 use GispScraper\relevance\dto\DocumentRelevanceResult;
 use GispScraper\relevance\services\DocumentValueResolver;
 use GispScraper\relevance\services\RelevanceResultBuilder;
@@ -50,7 +50,7 @@ final class ScenarioFlow
      * Читатель текста эталонного файла для LLM.
      * @var FileTextReader
      */
-    private FileTextReader $fileTextReader;
+    private FileTextReaderInterface $fileTextReader;
 
     /**
      * Извлекатель дат и версий для сравнения редакций.
@@ -71,7 +71,7 @@ final class ScenarioFlow
         ValueProviderInterface $sourceProvider,
         ValueProviderInterface $targetProvider,
         RelevanceResultBuilder $resultBuilder,
-        FileTextReader $fileTextReader,
+        FileTextReaderInterface $fileTextReader,
         ?DateExtractor $dateExtractor = null
     ) {
         $this->sourceProvider = $sourceProvider;

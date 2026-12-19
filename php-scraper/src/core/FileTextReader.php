@@ -2,6 +2,8 @@
 
 namespace GispScraper\core;
 
+use GispScraper\core\interfaces\FileTextReaderInterface;
+
 /**
  * @file
  * Содержит класс FileTextReader для извлечения текста из файлов
@@ -38,7 +40,7 @@ namespace GispScraper\core;
 /**
  * Класс FileTextReader извлекает текст из файлов разных форматов.
  */
-class FileTextReader
+class FileTextReader implements FileTextReaderInterface
 {
     /**
      * Список поддерживаемых расширений.

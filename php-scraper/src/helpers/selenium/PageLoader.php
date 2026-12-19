@@ -128,6 +128,14 @@ class PageLoader
                     return null;
                 }
 
+                if ($this->isDdosChallenge()) {
+                    Logger::log(
+                        "PageLoader: DDoS-Guard challenge при загрузке {$url}, "
+                            . "пересоздание сессии вместо ретраев"
+                    );
+                    return null;
+                }
+
                 Logger::log(
                     "PageLoader: ошибка загрузки {$url} (попытка {$attempt} из {$this->retries}): "
                         . $e->getMessage()
@@ -221,5 +229,23 @@ class PageLoader
             }
         }
         return false;
+    }
+
+    /**
+     * Проверяет, что текущая страница — challenge DDoS-Guard.
+     *
+     * @return bool
+     */
+    private function isDdosChallenge(): bool
+    {
+        try {
+            $source = (string) $this->driverHolder->getDriver()->getPageSource();
+        } catch (\Throwable $e) {
+            return false;
+        }
+
+        return str_contains($source, 'Checking your browser before accessing')
+            || str_contains($source, 'Проверка браузера перед переходом')
+            || str_contains($source, '<title>DDOS-GUARD</title>');
     }
 }
