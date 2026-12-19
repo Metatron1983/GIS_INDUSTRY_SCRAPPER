@@ -40,7 +40,6 @@ use GispScraper\scrapers\gisp\interfaces\MeasureSaverInterface;
 use GispScraper\scrapers\gisp\interfaces\DateExtractorServiceInterface;
 use GispScraper\relevance\RelevanceChecker;
 use GispScraper\relevance\ScenarioMatcher;
-use GispScraper\relevance\dto\RelevanceCheckResult;
 use GispScraper\helpers\UrlNormalizer;
 use GispScraper\scrapers\gisp\repositories\DocumentRepository;
 
@@ -67,24 +66,11 @@ class MeasureProcessor implements MeasureProcessorInterface
     private MeasureSaverInterface $saver;
     private DownloaderInterface $downloader;
     private DateExtractorServiceInterface $dateExtractorService;
-    private RelevanceChecker $relevanceChecker;
-    private ScenarioMatcher $scenarioMatcher;
-
-    /**
-     * Держатель Selenium WebDriver. Актуальный драйвер берётся через
-     * getDriver() в начале process().
-     * @var DriverHolder
-     */
     private DriverHolder $driverHolder;
-
     private array $config;
-
-    /**
-     * Нормализатор URL. Приводит URL карточки ГИСП и JSON
-     * к единому виду для корректной сверки.
-     * @var UrlNormalizer
-     */
-    private UrlNormalizer $urlNormalizer;
+    private CardScenarioMatcher $cardScenarioMatcher;
+    private DownloadableLinksFilter $downloadableLinksFilter;
+    private MeasureRelevanceRunner $relevanceRunner;
 
     /**
      * Репозиторий документов. Используется для чтения file_path
@@ -95,24 +81,9 @@ class MeasureProcessor implements MeasureProcessorInterface
     private DocumentRepository $documentRepository;
 
     /**
-     * Список сценариев, для которых выполняется скачивание файла.
-     * Остальные сценарии не предполагают наличия файла: по ним
-     * работает RelevanceChecker (HTML-страницы правовых систем,
-     * страницы для поиска актуальной версии, untraceable).
-     *
-     * Сценарии без реализованного парсера закомментированы, чтобы
-     * не скачивать файлы впрок. Раскомментировать после реализации
-     * соответствующего парсера в relevance-модуле.
+     * Список сценариев, для которых выполняется скачивание файла,
+     * находится в DownloadableLinksFilter.
      */
-    private const DOWNLOADABLE_SCENARIOS = [
-        'FRP_online_update',
-        'FRP_offline_update_GISP',
-        // 'FRP_offline_update_Link_DOC',      // парсер не реализован
-        'legal_act_offline_update_GISP',
-        // 'legal_act_offline_update_Link_DOC', // парсер не реализован
-        'other_act_offline_update_GISP',
-        // 'other_act_offline_update_Link_DOC', // парсер не реализован
-    ];
 
     /**
      * Конструктор.
@@ -150,12 +121,16 @@ class MeasureProcessor implements MeasureProcessorInterface
         $this->saver = $saver;
         $this->downloader = $downloader;
         $this->dateExtractorService = $dateExtractorService;
-        $this->relevanceChecker = $relevanceChecker;
-        $this->scenarioMatcher = $scenarioMatcher;
         $this->driverHolder = $driverHolder;
         $this->config = $config;
-        $this->urlNormalizer = $urlNormalizer;
         $this->documentRepository = $documentRepository;
+        $this->cardScenarioMatcher = new CardScenarioMatcher(
+            $scenarioMatcher,
+            $urlNormalizer,
+            $saver
+        );
+        $this->downloadableLinksFilter = new DownloadableLinksFilter();
+        $this->relevanceRunner = new MeasureRelevanceRunner($relevanceChecker, $saver);
     }
 
     /**
@@ -263,7 +238,8 @@ class MeasureProcessor implements MeasureProcessorInterface
                 // 9.2. Отбираем только те документы, чей сценарий предполагает
                 // наличие файла. Заодно сверяем карточку с measure_scenarios.json
                 // и регистрируем расхождения (card_only_document, json_only_document).
-                $downloadableLinks = $this->filterDownloadableLinks($measureId, $npaData['npa_links']);
+                $matchedLinks = $this->cardScenarioMatcher->match($measureId, $npaData['npa_links']);
+                $downloadableLinks = $this->downloadableLinksFilter->filter($matchedLinks);
 
                 if (!empty($downloadableLinks)) {
                     $this->downloader->downloadDocuments($measureId, $downloadableLinks);
@@ -275,7 +251,7 @@ class MeasureProcessor implements MeasureProcessorInterface
                 // файлу и извлечённую дату, чтобы relevance-модуль не
                 // скачивал файл из ГИСП повторно.
                 $cardDocuments = $this->buildCardDocuments($measureId, $npaData['npa_links']);
-                $this->runRelevanceCheck($measureId, $cardDocuments);
+                $this->relevanceRunner->run($measureId, $cardDocuments);
             } else {
                 // Случай: у меры нет документов для проверки (пустой список)
                 $errorText = 'У меры отсутствуют документы для проверки (пустой список)';
@@ -439,194 +415,5 @@ class MeasureProcessor implements MeasureProcessorInterface
             ];
         }
         return $cardDocuments;
-    }
-
-    /**
-     * Запускает проверку актуальности и обрабатывает её результат.
-     *
-     * Любая ошибка внутри relevance-модуля не должна ломать основной цикл
-     * обработки меры, поэтому здесь стоит широкий catch (\Throwable).
-     *
-     * @param string $measureId     ID меры.
-     * @param array  $cardDocuments Документы карточки в формате RelevanceChecker.
-     * @return void
-     */
-    private function runRelevanceCheck(string $measureId, array $cardDocuments): void
-    {
-        try {
-            $result = $this->relevanceChecker->check($measureId, $cardDocuments);
-        } catch (\Throwable $e) {
-            Logger::log(
-                "Ошибка проверки актуальности для меры {$measureId}: "
-                    . $e->getMessage() . "\n" . $e->getTraceAsString()
-            );
-            $this->saver->saveError(
-                $measureId,
-                'relevance_check_crashed',
-                'Критическая ошибка модуля проверки актуальности: ' . $e->getMessage()
-            );
-            return;
-        }
-
-        $this->logRelevanceSummary($measureId, $result);
-        $this->saveRelevanceExceptions($measureId, $result);
-    }
-
-    /**
-     * Логирует краткую сводку результата проверки актуальности.
-     *
-     * @param string               $measureId ID меры.
-     * @param RelevanceCheckResult $result    Результат проверки.
-     * @return void
-     */
-    private function logRelevanceSummary(string $measureId, RelevanceCheckResult $result): void
-    {
-        Logger::log(sprintf(
-            'Relevance [%s]: total=%d, checked=%d, actual=%d, outdated=%d, errors=%d, skipped=%d, backlog=%d, llmReady=%s, exceptions=%d',
-            $measureId,
-            $result->documentsTotal,
-            $result->documentsChecked,
-            $result->documentsActual,
-            $result->documentsOutdated,
-            $result->documentsErrors,
-            $result->documentsSkipped,
-            $result->documentsBacklog,
-            $result->llmReady ? 'true' : 'false',
-            count($result->exceptions)
-        ));
-    }
-
-    /**
-     * Сохраняет исключения из результата проверки в measure_errors.
-     *
-     * Одно исключение — одна запись. Если исключений нет — ничего не пишем.
-     *
-     * @param string               $measureId ID меры.
-     * @param RelevanceCheckResult $result    Результат проверки.
-     * @return void
-     */
-    private function saveRelevanceExceptions(string $measureId, RelevanceCheckResult $result): void
-    {
-        foreach ($result->exceptions as $exceptionText) {
-            $this->saver->saveError($measureId, 'relevance_exception', $exceptionText);
-        }
-    }
-
-    /**
-     * Сверяет документы из карточки ГИСП (npa_links) с measure_scenarios.json
-     * и возвращает только те, которые нужно скачать.
-     *
-     * Логика сверки:
-     *   1. Документ есть в карточке, но нет в JSON → ошибка card_only_document.
-     *      Оператор должен добавить документ в measure_scenarios.json.
-     *   2. Документ есть в JSON, но нет в карточке → ошибка json_only_document.
-     *      Оператор должен убрать лишний документ из JSON или поправить ссылку.
-     *   3. untraceable_DOC → пропускается без ошибок (документ помечен
-     *      оператором как неотслеживаемый).
-     *   4. Сценарий предполагает наличие файла (см. DOWNLOADABLE_SCENARIOS) →
-     *      документ включается в результат, скачивание выполняется.
-     *   5. Остальные сценарии (*_Link без _DOC, *_online_update правовых
-     *      систем) — файла нет, скачивание не выполняется, документ
-     *      передаётся в RelevanceChecker отдельно.
-     *
-     * Все ошибки сверки записываются через MeasureSaverInterface::saveError()
-     * и становятся видны оператору в отчёте.
-     *
-     * @param string $measureId ID меры.
-     * @param array  $npaLinks  Список ссылок из NpaParser
-     *                          ([['url' => ..., 'text' => ..., 'full_title' => ...], ...]).
-     * @return array Список ссылок для скачивания (только сценарии из
-     *               DOWNLOADABLE_SCENARIOS).
-     */
-    private function filterDownloadableLinks(string $measureId, array $npaLinks): array
-    {
-        $jsonDocuments = $this->scenarioMatcher->getDocuments($measureId);
-
-        // Если мера не описана в JSON вообще — снимаем всю сверку, ничего
-        // не скачиваем, регистрируем ошибку.
-        if (empty($jsonDocuments)) {
-            $this->saver->saveError(
-                $measureId,
-                'measure_not_in_scenarios',
-                'Мера отсутствует в measure_scenarios.json — сверка документов невозможна'
-            );
-            return [];
-        }
-
-        // Собираем URL из JSON для быстрой проверки.
-        // Ключ — нормализованный URL (как он есть в JSON).
-        $jsonByUrl = [];
-        foreach ($jsonDocuments as $doc) {
-            $url = (string)($doc['GISP_url'] ?? '');
-            $key = $this->urlNormalizer->normalize($url);
-            if ($key !== '') {
-                $jsonByUrl[$key] = $doc;
-            }
-        }
-
-        // Собираем URL из карточки, чтобы найти в JSON лишние документы.
-        $cardUrls = [];
-        foreach ($npaLinks as $link) {
-            $url = (string)($link['url'] ?? '');
-            $key = $this->urlNormalizer->normalize($url);
-            if ($key !== '') {
-                $cardUrls[$key] = true;
-            }
-        }
-
-        // Обратная сверка: документ есть в JSON, но нет в карточке.
-        foreach ($jsonByUrl as $url => $doc) {
-            if (!isset($cardUrls[$url])) {
-                $scenario = (string)($doc['scenario'] ?? '');
-                $rawUrl = (string)($doc['GISP_url'] ?? $url);
-                $this->saver->saveError(
-                    $measureId,
-                    'json_only_document',
-                    "Документ есть в measure_scenarios.json, но отсутствует в карточке ГИСП: {$rawUrl} (scenario={$scenario})"
-                );
-            }
-        }
-
-        // Прямая сверка: обходим карточку, отбираем скачиваемые документы,
-        // регистрируем отсутствие сценария для документов карточки.
-        $result = [];
-
-        foreach ($npaLinks as $link) {
-            $url = (string)($link['url'] ?? '');
-            if ($url === '') {
-                continue;
-            }
-
-            $normalizedUrl = $this->urlNormalizer->normalize($url);
-
-            if ($normalizedUrl === '' || !isset($jsonByUrl[$normalizedUrl])) {
-                // Документ есть в карточке, нет в JSON.
-                $this->saver->saveError(
-                    $measureId,
-                    'card_only_document',
-                    "Документ есть в карточке ГИСП, но отсутствует в measure_scenarios.json: {$url}"
-                );
-                continue;
-            }
-
-            $scenario = (string)($jsonByUrl[$normalizedUrl]['scenario'] ?? '');
-
-            if ($scenario === 'untraceable_DOC' || $scenario === 'backlog_scenario_DOC') {
-                // Неотслеживаемый документ или документ, отложенный до
-                // разбора: пропускаем без ошибок, скачивать не нужно.
-                continue;
-            }
-
-            if (!in_array($scenario, self::DOWNLOADABLE_SCENARIOS, true)) {
-                // Сценарий не предполагает наличия файла — не скачиваем,
-                // но и не считаем ошибкой. RelevanceChecker обработает
-                // документ отдельно.
-                continue;
-            }
-
-            $result[] = $link;
-        }
-
-        return $result;
     }
 }

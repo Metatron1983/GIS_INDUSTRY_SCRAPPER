@@ -2,7 +2,7 @@
 
 namespace GispScraper\relevance\services;
 
-use GispScraper\helpers\DocumentValidator;
+use GispScraper\helpers\interfaces\DocumentValidatorInterface;
 use GispScraper\helpers\FileDownloader;
 use GispScraper\helpers\FileHelper;
 use GispScraper\helpers\Logger;
@@ -108,9 +108,9 @@ final class RemoteFilesDateProvider
 
     /**
      * Определение расширения: Content-Type + magic bytes.
-     * @var DocumentValidator
+     * @var DocumentValidatorInterface
      */
-    private DocumentValidator $documentValidator;
+    private DocumentValidatorInterface $documentValidator;
 
     /**
      * Базовая папка для сохранённых документов.
@@ -140,7 +140,7 @@ final class RemoteFilesDateProvider
      * @param FileNamer                       $fileNamer                       Генерация имени файла.
      * @param DocumentRepository              $documentRepository              Репозиторий documents.
      * @param OtherSitesDocumentsRepository   $otherSitesDocumentsRepository   Репозиторий other_sites_documents.
-     * @param DocumentValidator               $documentValidator               Определение расширения.
+     * @param DocumentValidatorInterface               $documentValidator               Определение расширения.
      * @param string                          $documentsPath                   Базовая папка для сохранённых документов.
      * @param string                          $tempPath                        Базовая папка для временного скачивания.
      * @param int                             $folderPermissions               Права доступа к создаваемым папкам.
@@ -153,7 +153,7 @@ final class RemoteFilesDateProvider
         FileNamer $fileNamer,
         DocumentRepository $documentRepository,
         OtherSitesDocumentsRepository $otherSitesDocumentsRepository,
-        DocumentValidator $documentValidator,
+        DocumentValidatorInterface $documentValidator,
         string $documentsPath,
         string $tempPath,
         int $folderPermissions
@@ -650,3 +650,5 @@ final class RemoteFilesDateProvider
         );
     }
 }
+
+

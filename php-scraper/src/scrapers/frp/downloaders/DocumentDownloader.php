@@ -2,7 +2,7 @@
 
 namespace GispScraper\scrapers\frp\downloaders;
 
-use GispScraper\helpers\DocumentValidator;
+use GispScraper\helpers\interfaces\DocumentValidatorInterface;
 use GispScraper\helpers\FileDownloader;
 use GispScraper\helpers\FileHelper;
 use GispScraper\helpers\Logger;
@@ -44,9 +44,9 @@ final class DocumentDownloader
     /**
      * Валидатор ссылок. Используется для определения расширения
      * по Content-Type через getExtensionFromContentType().
-     * @var DocumentValidator
+     * @var DocumentValidatorInterface
      */
-    private DocumentValidator $documentValidator;
+    private DocumentValidatorInterface $documentValidator;
 
     /**
      * Генератор человекочитаемого имени файла для ФРП.
@@ -58,12 +58,12 @@ final class DocumentDownloader
      * Конструктор.
      *
      * @param FileDownloader    $fileDownloader    Сервис скачивания.
-     * @param DocumentValidator $documentValidator Валидатор ссылок.
+     * @param DocumentValidatorInterface $documentValidator Валидатор ссылок.
      * @param FileNamer         $fileNamer         Генератор имени файла ФРП.
      */
     public function __construct(
         FileDownloader $fileDownloader,
-        DocumentValidator $documentValidator,
+        DocumentValidatorInterface $documentValidator,
         FileNamer $fileNamer,
     ) {
         $this->fileDownloader = $fileDownloader;
@@ -134,3 +134,4 @@ final class DocumentDownloader
         );
     }
 }
+

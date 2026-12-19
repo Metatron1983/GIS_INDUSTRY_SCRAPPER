@@ -2,7 +2,7 @@
 
 namespace GispScraper\relevance\services;
 
-use GispScraper\helpers\DocumentValidator;
+use GispScraper\helpers\interfaces\DocumentValidatorInterface;
 use GispScraper\helpers\FileDownloader;
 use GispScraper\helpers\FileHelper;
 use GispScraper\helpers\Logger;
@@ -77,9 +77,9 @@ final class DirectFileDateProvider
 
     /**
      * Определение расширения: Content-Type + magic bytes.
-     * @var DocumentValidator
+     * @var DocumentValidatorInterface
      */
-    private DocumentValidator $documentValidator;
+    private DocumentValidatorInterface $documentValidator;
 
     /**
      * Генерация человекочитаемого имени файла.
@@ -122,7 +122,7 @@ final class DirectFileDateProvider
      *
      * @param FileDownloader                $fileDownloader                Скачивание файлов.
      * @param FileDateResolver              $fileDateResolver              Извлечение даты из файла.
-     * @param DocumentValidator             $documentValidator             Определение расширения.
+     * @param DocumentValidatorInterface             $documentValidator             Определение расширения.
      * @param FileNamer                     $fileNamer                     Генерация имени файла.
      * @param DocumentRepository            $documentRepository            Репозиторий documents.
      * @param OtherSitesDocumentsRepository $otherSitesDocumentsRepository Репозиторий other_sites_documents.
@@ -133,7 +133,7 @@ final class DirectFileDateProvider
     public function __construct(
         FileDownloader $fileDownloader,
         FileDateResolver $fileDateResolver,
-        DocumentValidator $documentValidator,
+        DocumentValidatorInterface $documentValidator,
         FileNamer $fileNamer,
         DocumentRepository $documentRepository,
         OtherSitesDocumentsRepository $otherSitesDocumentsRepository,
@@ -557,3 +557,5 @@ final class DirectFileDateProvider
         );
     }
 }
+
+

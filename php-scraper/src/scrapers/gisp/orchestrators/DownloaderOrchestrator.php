@@ -31,7 +31,7 @@ use GispScraper\helpers\Logger;
 use GispScraper\helpers\FileDownloader;
 use GispScraper\helpers\FileHelper;
 use GispScraper\scrapers\gisp\interfaces\DownloaderInterface;
-use GispScraper\helpers\DocumentValidator;
+use GispScraper\helpers\interfaces\DocumentValidatorInterface;
 use GispScraper\scrapers\gisp\downloaders\FileNamer;
 use GispScraper\scrapers\gisp\repositories\DocumentRepository;
 
@@ -50,9 +50,9 @@ class DownloaderOrchestrator implements DownloaderInterface
 
     /**
      * Валидатор ссылок.
-     * @var DocumentValidator
+     * @var DocumentValidatorInterface
      */
-    private DocumentValidator $validator;
+    private DocumentValidatorInterface $validator;
 
     /**
      * Генератор имён файлов.
@@ -76,7 +76,7 @@ class DownloaderOrchestrator implements DownloaderInterface
      * Конструктор.
      *
      * @param FileDownloader     $fileDownloader Сервис скачивания файлов.
-     * @param DocumentValidator  $validator      Валидатор ссылок (определение
+     * @param DocumentValidatorInterface  $validator      Валидатор ссылок (определение
      *                                           расширения по Content-Type).
      * @param FileNamer          $namer          Генератор имён.
      * @param DocumentRepository $repository     Репозиторий для БД.
@@ -85,7 +85,7 @@ class DownloaderOrchestrator implements DownloaderInterface
      */
     public function __construct(
         FileDownloader $fileDownloader,
-        DocumentValidator $validator,
+        DocumentValidatorInterface $validator,
         FileNamer $namer,
         DocumentRepository $repository,
         array $config
@@ -318,3 +318,5 @@ class DownloaderOrchestrator implements DownloaderInterface
         }
     }
 }
+
+

@@ -4,7 +4,7 @@ namespace GispScraper\infrastructure;
 
 use GispScraper\core\DateExtractor;
 use GispScraper\core\FileTextReader;
-use GispScraper\helpers\DocumentValidator;
+use GispScraper\helpers\interfaces\DocumentValidatorInterface;
 use GispScraper\helpers\FileDownloader;
 use GispScraper\helpers\FileNameSanitizer;
 use GispScraper\helpers\selenium\DriverHolder;
@@ -32,7 +32,7 @@ final class Dependencies
      *
      * @param Client                        $httpClient                  HTTP-клиент.
      * @param FileDownloader                $fileDownloader              Скачивание файлов.
-     * @param DocumentValidator             $documentValidator           Проверка типа файла.
+     * @param DocumentValidatorInterface             $documentValidator           Проверка типа файла.
      * @param FileNameSanitizer             $fileNameSanitizer           Очистка имён файлов.
      * @param FileTextReader                $fileTextReader              Чтение текста.
      * @param DateExtractor                 $dateExtractor               Даты и версии.
@@ -50,7 +50,7 @@ final class Dependencies
     public function __construct(
         public readonly Client $httpClient,
         public readonly FileDownloader $fileDownloader,
-        public readonly DocumentValidator $documentValidator,
+        public readonly DocumentValidatorInterface $documentValidator,
         public readonly FileNameSanitizer $fileNameSanitizer,
         public readonly FileTextReader $fileTextReader,
         public readonly DateExtractor $dateExtractor,
@@ -80,3 +80,5 @@ final class Dependencies
         return is_array($relevance[$system] ?? null) ? $relevance[$system] : [];
     }
 }
+
+
