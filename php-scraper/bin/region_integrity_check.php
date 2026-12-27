@@ -123,6 +123,20 @@ foreach (($region['measures'] ?? []) as $measure) {
         }
 
         $url = trim((string) ($doc['GISP_url'] ?? ''));
+        $isJsonOnly = ($doc['json_only'] ?? false) === true;
+        if ($isJsonOnly) {
+            if ($url !== '') {
+                $errors->save($regionId, $measureId, 'invalid_json', $url, null, 'JSON-only документ не должен содержать GISP_url');
+            }
+            if ($scenario !== 'other_act_offline_update_Link') {
+                $errors->save($regionId, $measureId, 'invalid_json', null, null, "JSON-only документ поддерживает только other_act_offline_update_Link, получен {$scenario}");
+            }
+            continue;
+        }
+        if (array_key_exists('json_only', $doc) && !is_bool($doc['json_only'])) {
+            $errors->save($regionId, $measureId, 'invalid_json', $url, null, 'Поле json_only должно быть булевым');
+            continue;
+        }
         if ($url === '') {
             $errors->save($regionId, $measureId, 'invalid_json', null, null, 'Пустой GISP_url');
             continue;
@@ -182,7 +196,6 @@ $npaParser = new NpaParser(
 $driver = $driverHolder->getDriver();
 $jsonOnlyScenarios = [
     'other_act_offline_update_Link',
-    'other_act_offline_update_Link_DOC',
 ];
 
 foreach (array_keys($jsonIds) as $measureId) {

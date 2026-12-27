@@ -22,4 +22,22 @@ final class FileLinkCollectorTest extends TestCase
 
         $this->assertSame(['https://example.test/files/document.pdf'], $links);
     }
+
+    public function testCollectsExtensionlessPdfEndpoint(): void
+    {
+        $collector = new FileLinkCollector(new DateExtractor());
+
+        $links = $collector->collect(
+            '<html><body><a href="/nmp/measure/9172745/pdf">Скачать условия</a></body></html>',
+            'https://gisp.gov.ru/nmp/measure/9172745',
+            'Скачать условия',
+            '',
+            ''
+        );
+
+        $this->assertSame(
+            ['https://gisp.gov.ru/nmp/measure/9172745/pdf'],
+            $links
+        );
+    }
 }

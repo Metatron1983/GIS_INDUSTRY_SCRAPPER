@@ -103,6 +103,16 @@ final class RelevanceDocumentProcessor
      */
     public function process(string $measureId, array $documentConfig, array $normalizedCardDocuments): array
     {
+        $flagError = $this->validateBooleanFlags($documentConfig);
+        if ($flagError !== null) {
+            return [
+                'skipped' => false,
+                'status' => null,
+                'text' => null,
+                'exceptions' => [$flagError],
+            ];
+        }
+
         $scenario = $documentConfig['scenario'] ?? '';
 
         if ($scenario === self::SCENARIO_UNTRACEABLE) {
@@ -145,20 +155,44 @@ final class RelevanceDocumentProcessor
      */
     private function processRegularDocument(string $measureId, array $documentConfig, array $normalizedCardDocuments): array
     {
-        $gispUrl = $documentConfig['GISP_url'] ?? '';
-        $scenario = $documentConfig['scenario'] ?? '';
-        $normalizedGispUrl = $this->urlNormalizer->normalize($gispUrl);
+        $gispUrl = (string) ($documentConfig['GISP_url'] ?? '');
+        $scenario = (string) ($documentConfig['scenario'] ?? '');
+        $jsonOnly = ($documentConfig['json_only'] ?? false) === true;
+        $llmExclude = ($documentConfig['llm_exclude'] ?? false) === true;
+        $cardDocument = [];
 
-        if ($normalizedGispUrl === '' || !isset($normalizedCardDocuments[$normalizedGispUrl])) {
-            return [
-                'skipped' => false,
-                'status' => null,
-                'text' => null,
-                'exceptions' => ["Документ {$gispUrl} есть в JSON, но отсутствует в карточке ГИСП"],
-            ];
+        if ($jsonOnly) {
+            if ($gispUrl !== '') {
+                return [
+                    'skipped' => false,
+                    'status' => null,
+                    'text' => null,
+                    'exceptions' => ['JSON-only документ не должен содержать GISP_url'],
+                ];
+            }
+            if ($scenario !== 'other_act_offline_update_Link') {
+                return [
+                    'skipped' => false,
+                    'status' => null,
+                    'text' => null,
+                    'exceptions' => ["JSON-only документ поддерживает только сценарий other_act_offline_update_Link, получен '{$scenario}'"],
+                ];
+            }
+            $documentName = $this->jsonOnlyDocumentName($documentConfig);
+            $cardDocument = ['document_name' => $documentName, 'full_title' => $documentName];
+            $normalizedGispUrl = '';
+        } else {
+            $normalizedGispUrl = $this->urlNormalizer->normalize($gispUrl);
+            if ($normalizedGispUrl === '' || !isset($normalizedCardDocuments[$normalizedGispUrl])) {
+                return [
+                    'skipped' => false,
+                    'status' => null,
+                    'text' => null,
+                    'exceptions' => ["Документ {$gispUrl} есть в JSON, но отсутствует в карточке ГИСП"],
+                ];
+            }
+            $cardDocument = $normalizedCardDocuments[$normalizedGispUrl];
         }
-
-        $cardDocument = $normalizedCardDocuments[$normalizedGispUrl];
 
         $documentConfig['_region'] = $this->scenarioMatcher->getRegion($measureId) ?? '';
 
@@ -211,15 +245,25 @@ final class RelevanceDocumentProcessor
             ];
         }
 
+        $textKey = $this->measureTextKey($gispUrl, $result);
         $text = null;
         $exceptions = [];
-        if (
+        if ($llmExclude) {
+            try {
+                $this->textRepository->delete($measureId, $textKey);
+            } catch (Throwable $e) {
+                Logger::log(
+                    "RelevanceChecker: не удалось удалить текст исключённого документа "
+                        . "для measure_id={$measureId}, url={$gispUrl}: " . $e->getMessage()
+                );
+            }
+        } elseif (
             $result->status === DocumentRelevanceResult::STATUS_ACTUAL
             && $result->textContent !== null
             && $result->textContent !== ''
         ) {
             try {
-                $this->textRepository->save($measureId, $result->sourceUrl ?? $gispUrl, $result->textContent);
+                $this->textRepository->save($measureId, $textKey, $result->textContent);
                 $text = $result->textContent;
                 Logger::log(sprintf(
                     'Relevance [%s] %s: measure_texts сохранён (text_len=%d)',
@@ -239,7 +283,10 @@ final class RelevanceDocumentProcessor
                     'exceptions' => ["Ошибка сохранения текста для документа {$gispUrl}"],
                 ];
             }
-        } elseif ($result->status === DocumentRelevanceResult::STATUS_ACTUAL) {
+        } elseif (
+            !$llmExclude
+            && $result->status === DocumentRelevanceResult::STATUS_ACTUAL
+        ) {
             $exceptions[] = sprintf(
                 "Документ %s: статус «актуален», но текст не извлечён",
                 $result->documentName
@@ -255,7 +302,72 @@ final class RelevanceDocumentProcessor
             'skipped' => false,
             'status' => $result->status,
             'text' => $text,
+            'text_key' => $textKey,
             'exceptions' => $exceptions,
         ];
+    }
+
+    /**
+     * Ключ документа для measure_texts.
+     *
+     * Для measure_texts нужен стабильный URL, а не локальный путь файла:
+     * имя файла может меняться между прогонами, и тогда старый текст
+     * не удаляется при llm_exclude. Если sourceUrl — URL, берём его;
+     * если это локальный путь — GISP_url из JSON; если GISP_url пуст
+     * (JSON-only), остаётся sourceUrl.
+     *
+     * @param string $gispUrl URL документа из JSON.
+     * @param DocumentRelevanceResult $result Результат проверки.
+     * @return string Ключ для measure_texts.
+     */
+    private function measureTextKey(string $gispUrl, DocumentRelevanceResult $result): string
+    {
+        $sourceUrl = trim((string) ($result->sourceUrl ?? ''));
+
+        if (preg_match('~^https?://~i', $sourceUrl) === 1) {
+            return $sourceUrl;
+        }
+
+        if ($gispUrl !== '') {
+            return $gispUrl;
+        }
+
+        return $sourceUrl;
+    }
+
+    /**
+     * Проверяет, что необязательные булевы флаги имеют булев тип.
+     *
+     * @param array $documentConfig Конфиг документа.
+     * @return string|null Текст ошибки или null.
+     */
+    private function validateBooleanFlags(array $documentConfig): ?string
+    {
+        foreach (['llm_exclude', 'json_only'] as $flag) {
+            if (array_key_exists($flag, $documentConfig) && !is_bool($documentConfig[$flag])) {
+                return "Поле {$flag} должно быть булевым";
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Имя JSON-only документа для document_relevance.
+     *
+     * @param array $documentConfig Конфиг документа.
+     * @return string
+     */
+    private function jsonOnlyDocumentName(array $documentConfig): string
+    {
+        $params = $documentConfig['params'] ?? [];
+        $target = is_array($params) ? ($params['target_url'] ?? '') : '';
+        if (is_array($target)) {
+            $target = $target[0] ?? '';
+        }
+
+        $name = 'JSON-only: ' . trim((string) $target);
+
+        return mb_substr($name, 0, 500);
     }
 }

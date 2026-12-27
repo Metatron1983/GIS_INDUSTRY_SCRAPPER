@@ -25,6 +25,7 @@ return [
     'mode' => getenv('MODE'),                        // prod/test/repair – обязательный; регион приоритетнее TEST_MEASURE_IDS/TEST_LIMIT
     'clean_start' => getenv('CLEAN_START'),          // true/false – обязательный
     'test_measure_ids' => getenv('TEST_MEASURE_IDS') !== false ? array_filter(array_map('trim', explode(',', getenv('TEST_MEASURE_IDS')))) : [], // Список ID через запятую; при REGION_ID игнорируется
+    'only_errors' => getenv('ONLY_ERRORS'),            // true/false – режим «только ошибки»: меры с measure_errors или статусом «не актуален»/ошибка
     'test_limit' => getenv('TEST_LIMIT'),            // Лимит тестовых мер; при REGION_ID игнорируется
     'region_id' => getenv('REGION_ID') !== false ? trim((string) getenv('REGION_ID')) : '', // ID региона для фильтра ГИСП; пусто — без региона
 

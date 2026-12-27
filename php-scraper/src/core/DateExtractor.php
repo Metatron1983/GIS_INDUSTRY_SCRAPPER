@@ -63,7 +63,7 @@ class DateExtractor
      * Сколько символов с начала текста считается шапкой документа
      * при поиске даты редакции.
      */
-    private const EDITION_HEAD_LIMIT = 2000;
+    private const EDITION_HEAD_LIMIT = 5000;
 
     /**
      * Окно поиска даты после фразы-якоря (символов).
@@ -71,10 +71,10 @@ class DateExtractor
     private const EDITION_WINDOW = 150;
 
     /**
-     * Окно поиска дат после фразы «с изменениями» (символов).
+     * Окно поиска дат после фразы «с изменениями» или перечня редакций (символов).
      *
-     * Шире EDITION_WINDOW: в шапке устава перечислены протоколы
-     * изменений, и дата последнего стоит дальше 150 символов.
+     * Шире EDITION_WINDOW: в шапке устава/постановления перечислены несколько
+     * решений об изменениях, и дата последнего стоит дальше 150 символов.
      */
     private const AMENDMENT_WINDOW = 400;
 
@@ -269,13 +269,17 @@ class DateExtractor
 
         foreach ($anchors as $anchor) {
             $offset = 0;
+            $takeLatest = in_array($anchor, ['в ред.', 'изменяющих документов'], true);
             while (($position = mb_stripos($text, $anchor, $offset)) !== false) {
+                $start = $position + mb_strlen($anchor);
                 $window = mb_substr(
                     $text,
-                    $position + mb_strlen($anchor),
-                    self::EDITION_WINDOW
+                    $start,
+                    $takeLatest ? mb_strlen($text) - $start : self::EDITION_WINDOW
                 );
-                $date = $this->findFirstDate($window);
+                $date = $takeLatest
+                    ? $this->findLatestDate($window)
+                    : $this->findFirstDate($window);
                 if ($date !== null && ($best === null || $date > $best)) {
                     $best = $date;
                 }
@@ -330,37 +334,74 @@ class DateExtractor
     /**
      * Ищет дату рядом с номером редакции («Редакция 8.0 от …»).
      *
-     * Номер редакции важнее даты утверждения: у документа может быть
-     * несколько редакций, и дата утверждения относится к первой.
-     * Номер без даты рядом ничего не даёт — управление уходит дальше,
-     * к якорю «УТВЕРЖДЕН».
+     * В документе может быть несколько упоминаний редакций: текущая
+     * на обложке и предыдущая в предисловии («Взамен редакции 5.2.1,
+     * введенной в действие с …»). Дата предыдущей редакции не должна
+     * становиться датой документа. Поэтому среди пар «номер редакции —
+     * рядом стоящая дата» выбирается редакция с наибольшим номером,
+     * а не самая поздняя дата.
+     *
+     * Если у текущей редакции даты рядом нет — возвращается null,
+     * управление уходит к якорю «УТВЕРЖДЕН».
      *
      * @param string $head Шапка документа.
      * @return string|null Дата после номера редакции или null.
      */
     private function findDateAfterEditionNumber(string $head): ?string
     {
-        $pattern = '/(?:редакци\w*|верси\w*)\s*[№#]?\s*\d+(?:[.,]\d+)*/iu';
+        $pattern = '/(?:редакци\w*|верси\w*)\s*[№#]?\s*(\d+(?:[.,]\d+)*)/iu';
 
-        if (!preg_match_all($pattern, $head, $matches, PREG_OFFSET_CAPTURE)) {
+        if (!preg_match_all($pattern, $head, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) {
             return null;
         }
 
-        $best = null;
-        foreach ($matches[0] as $match) {
-            $charOffset = mb_strlen(substr($head, 0, (int) $match[1]));
+        $bestVersion = null;
+        $bestDate = null;
+        foreach ($matches as $match) {
+            $charOffset = mb_strlen(substr($head, 0, (int) $match[0][1]));
             $window = mb_substr(
                 $head,
-                $charOffset + mb_strlen((string) $match[0]),
+                $charOffset + mb_strlen((string) $match[0][0]),
                 self::EDITION_WINDOW
             );
             $date = $this->findFirstDate($window);
-            if ($date !== null && ($best === null || $date > $best)) {
-                $best = $date;
+            if ($date === null) {
+                continue;
+            }
+
+            $version = str_replace(',', '.', (string) $match[1][0]);
+            if ($bestVersion === null || $this->compareVersions($version, $bestVersion) > 0) {
+                $bestVersion = $version;
+                $bestDate = $date;
             }
         }
 
-        return $best;
+        return $bestDate;
+    }
+
+    /**
+     * Сравнивает номера редакций числово: 5.10 > 5.2.1, 8.0 > 5.0.
+     *
+     * @param string $a Первая редакция.
+     * @param string $b Вторая редакция.
+     * @return int -1, 0 или 1.
+     */
+    private function compareVersions(string $a, string $b): int
+    {
+        $partsA = explode('.', str_replace(',', '.', $a));
+        $partsB = explode('.', str_replace(',', '.', $b));
+        $length = max(count($partsA), count($partsB));
+
+        for ($i = 0; $i < $length; $i++) {
+            $numberA = (int) ($partsA[$i] ?? 0);
+            $numberB = (int) ($partsB[$i] ?? 0);
+
+            if ($numberA !== $numberB) {
+                return $numberA <=> $numberB;
+            }
+        }
+
+        return 0;
     }
 
     /**

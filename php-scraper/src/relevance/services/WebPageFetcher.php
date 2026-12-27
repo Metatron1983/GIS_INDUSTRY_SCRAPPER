@@ -51,6 +51,8 @@ final class WebPageFetcher
         'access denied',
         'enable javascript and cookies to continue',
         'ddos-guard',
+        'servicepipe.tech',
+        'js-challenge-loader',
     ];
 
     /**

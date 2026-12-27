@@ -70,6 +70,7 @@ class MeasureProcessor implements MeasureProcessorInterface
     private DriverHolder $driverHolder;
     private Config $config;
     private CardScenarioMatcher $cardScenarioMatcher;
+    private ScenarioMatcher $scenarioMatcher;
     private DownloadableLinksFilter $downloadableLinksFilter;
     private MeasureRelevanceRunner $relevanceRunner;
 
@@ -125,6 +126,7 @@ class MeasureProcessor implements MeasureProcessorInterface
         $this->driverHolder = $driverHolder;
         $this->config = $config;
         $this->documentRepository = $documentRepository;
+        $this->scenarioMatcher = $scenarioMatcher;
         $this->cardScenarioMatcher = new CardScenarioMatcher(
             $scenarioMatcher,
             $urlNormalizer,
@@ -254,10 +256,22 @@ class MeasureProcessor implements MeasureProcessorInterface
                 $cardDocuments = $this->buildCardDocuments($measureId, $npaData['npa_links']);
                 $this->relevanceRunner->run($measureId, $cardDocuments);
             } else {
-                // Случай: у меры нет документов для проверки (пустой список)
-                $errorText = 'У меры отсутствуют документы для проверки (пустой список)';
-                Logger::log("Мера {$measureId}: {$errorText}");
-                $this->saver->saveError($measureId, 'no_documents_for_relevance', $errorText);
+                $hasJsonOnly = false;
+                foreach ($this->scenarioMatcher->getDocuments($measureId) as $jsonDocument) {
+                    if (($jsonDocument['json_only'] ?? false) === true) {
+                        $hasJsonOnly = true;
+                        break;
+                    }
+                }
+
+                if ($hasJsonOnly) {
+                    $this->relevanceRunner->run($measureId, []);
+                } else {
+                    // Случай: у меры нет документов для проверки (пустой список)
+                    $errorText = 'У меры отсутствуют документы для проверки (пустой список)';
+                    Logger::log("Мера {$measureId}: {$errorText}");
+                    $this->saver->saveError($measureId, 'no_documents_for_relevance', $errorText);
+                }
             }
         } catch (\Exception $e) {
             // Логируем полную информацию об ошибке с стеком вызовов

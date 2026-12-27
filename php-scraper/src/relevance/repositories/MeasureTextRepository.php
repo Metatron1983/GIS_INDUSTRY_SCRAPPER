@@ -53,6 +53,25 @@ final class MeasureTextRepository
     }
 
     /**
+     * Удаляет ранее сохранённый текст документа из LLM-корпуса.
+     *
+     * @param string $measureId   ID меры.
+     * @param string $documentUrl URL документа.
+     * @return void
+     */
+    public function delete(string $measureId, string $documentUrl): void
+    {
+        if (trim($documentUrl) === '') {
+            return;
+        }
+
+        $stmt = $this->pdo->prepare(
+            'DELETE FROM measure_texts WHERE measure_id = ? AND document_url = ?'
+        );
+        $stmt->execute([$measureId, $documentUrl]);
+    }
+
+    /**
      * Сохраняет текст документа в таблицу measure_texts.
      *
      * Если textContent пустой (пустая строка) — запись не выполняется,

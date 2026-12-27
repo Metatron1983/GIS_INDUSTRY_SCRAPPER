@@ -53,9 +53,10 @@ class PageLoader
     ];
 
     /**
-     * Максимальное время ожидания автоматического прохождения DDoS-Guard.
+     * Максимальное время ожидания автоматического прохождения challenge
+     * (DDoS-Guard, Servicepipe).
      */
-    private const DDOS_WAIT_TIMEOUT = 30;
+    private const CHALLENGE_WAIT_TIMEOUT = 30;
 
     /**
      * Держатель Selenium WebDriver. Актуальный драйвер берётся через
@@ -141,6 +142,14 @@ class PageLoader
                     return null;
                 }
 
+                if ($this->isServicepipeChallenge()) {
+                    Logger::log(
+                        "PageLoader: Servicepipe challenge при загрузке {$url}, "
+                            . "пересоздание сессии вместо ретраев"
+                    );
+                    return null;
+                }
+
                 Logger::log(
                     "PageLoader: ошибка загрузки {$url} (попытка {$attempt} из {$this->retries}): "
                         . $e->getMessage()
@@ -185,6 +194,11 @@ class PageLoader
         if ($this->isDdosChallenge()) {
             Logger::log("PageLoader: ждём прохождения DDoS-Guard для {$url}");
             $this->waitForDdosChallengeToPass($driver);
+        }
+
+        if ($this->isServicepipeChallenge()) {
+            Logger::log("PageLoader: ждём прохождения Servicepipe challenge для {$url}");
+            $this->waitForServicepipeChallengeToPass($driver);
         }
 
         // Если задан селектор — ждём его
@@ -252,7 +266,7 @@ class PageLoader
      */
     private function waitForDdosChallengeToPass(RemoteWebDriver $driver): void
     {
-        $deadline = microtime(true) + self::DDOS_WAIT_TIMEOUT;
+        $deadline = microtime(true) + self::CHALLENGE_WAIT_TIMEOUT;
         while (microtime(true) < $deadline) {
             if (!$this->isDdosChallenge()) {
                 Logger::log("PageLoader: DDoS-Guard пройден");
@@ -262,7 +276,7 @@ class PageLoader
         }
 
         throw new WebDriverException(
-            'DDoS-Guard challenge не завершился за ' . self::DDOS_WAIT_TIMEOUT . ' сек.'
+            'DDoS-Guard challenge не завершился за ' . self::CHALLENGE_WAIT_TIMEOUT . ' сек.'
         );
     }
 
@@ -273,14 +287,80 @@ class PageLoader
      */
     private function isDdosChallenge(): bool
     {
-        try {
-            $source = (string) $this->driverHolder->getDriver()->getPageSource();
-        } catch (\Throwable $e) {
+        $source = $this->readPageSource();
+        if ($source === null) {
             return false;
         }
 
         return str_contains($source, 'Checking your browser before accessing')
             || str_contains($source, 'Проверка браузера перед переходом')
             || str_contains($source, '<title>DDOS-GUARD</title>');
+    }
+
+    /**
+     * Проверяет, что текущая страница — challenge Servicepipe
+     * (JS-challenge на gisp.gov.ru).
+     *
+     * @return bool
+     */
+    private function isServicepipeChallenge(): bool
+    {
+        $source = $this->readPageSource();
+        if ($source === null) {
+            return false;
+        }
+
+        return $this->isServicepipeSource($source);
+    }
+
+    /**
+     * Содержит ли HTML признаки Servicepipe challenge.
+     *
+     * @param string $source HTML-код страницы.
+     * @return bool
+     */
+    private function isServicepipeSource(string $source): bool
+    {
+        return str_contains($source, 'servicepipe.tech')
+            || str_contains($source, 'js-challenge-loader')
+            || str_contains($source, 'get_cookie_spsn');
+    }
+
+    /**
+     * Ждёт, пока Servicepipe challenge завершится в текущей сессии.
+     *
+     * @param RemoteWebDriver $driver Драйвер.
+     * @return void
+     * @throws WebDriverException Если challenge не завершился за отведённое время.
+     */
+    private function waitForServicepipeChallengeToPass(RemoteWebDriver $driver): void
+    {
+        $deadline = microtime(true) + self::CHALLENGE_WAIT_TIMEOUT;
+        while (microtime(true) < $deadline) {
+            $source = $this->readPageSource();
+            if ($source !== null && !$this->isServicepipeSource($source)) {
+                Logger::log("PageLoader: Servicepipe challenge пройден");
+                return;
+            }
+            usleep(500000);
+        }
+
+        throw new WebDriverException(
+            'Servicepipe challenge не завершился за ' . self::CHALLENGE_WAIT_TIMEOUT . ' сек.'
+        );
+    }
+
+    /**
+     * Читает текущий HTML страницы, не бросая исключение при навигации.
+     *
+     * @return string|null HTML или null при ошибке чтения.
+     */
+    private function readPageSource(): ?string
+    {
+        try {
+            return (string) $this->driverHolder->getDriver()->getPageSource();
+        } catch (\Throwable $e) {
+            return null;
+        }
     }
 }

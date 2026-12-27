@@ -22,7 +22,13 @@
  * Реестр — класс GispScraper\relevance\RegionalParserRegistry.
  */
 
+use GispScraper\helpers\FileDownloader;
+use GispScraper\relevance\dto\DocumentRelevanceResult;
 use GispScraper\relevance\interfaces\ParserInterface;
+use GispScraper\relevance\scenarios\other_act_offline_update_link\GenericOtherActOfflineUpdateLinkParser;
+use GispScraper\relevance\services\DocumentValueResolver;
+use GispScraper\relevance\services\FileDateResolver;
+use GispScraper\relevance\services\FileLinkCollector;
 use GispScraper\relevance\services\PageTextExtractor;
 use GispScraper\relevance\services\RelevanceResultBuilder;
 use GispScraper\relevance\services\WebPageFetcher;
@@ -35,6 +41,25 @@ return [
                 new WebPageFetcher($deps['httpClient'], $deps['pageLoader']),
                 new PageTextExtractor(),
                 new RelevanceResultBuilder()
+            );
+        },
+    ],
+    'Алтайский край' => [
+        'other_act_offline_update_Link' => static function (array $deps): ParserInterface {
+            return new GenericOtherActOfflineUpdateLinkParser(
+                new WebPageFetcher($deps['httpClient'], $deps['pageLoader']),
+                new PageTextExtractor(),
+                new RelevanceResultBuilder(),
+                new FileLinkCollector($deps['dateExtractor']),
+                $deps['fileDownloader'],
+                $deps['documentValidator'],
+                new FileDateResolver(
+                    $deps['fileTextReader'],
+                    $deps['dateExtractor'],
+                    new DocumentValueResolver($deps['dateExtractor'])
+                ),
+                $deps['fileTextReader'],
+                (string) $deps['tempPath']
             );
         },
     ],

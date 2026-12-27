@@ -774,11 +774,14 @@ final class FileLinkCollector implements FileLinkCollectorInterface
     private function looksLikeFileUrl(string $url): bool
     {
         $path = (string) (parse_url($url, PHP_URL_PATH) ?? '');
-        $pathLower = strtolower($path);
+        $pathLower = rtrim(strtolower($path), '/');
 
-        // Расширение в пути
+        // Расширение в пути: /file.pdf или служебный сегмент /pdf.
         foreach (self::FILE_EXTENSIONS as $ext) {
-            if (str_ends_with($pathLower, '.' . $ext)) {
+            if (
+                str_ends_with($pathLower, '.' . $ext)
+                || str_ends_with($pathLower, '/' . $ext)
+            ) {
                 return true;
             }
         }

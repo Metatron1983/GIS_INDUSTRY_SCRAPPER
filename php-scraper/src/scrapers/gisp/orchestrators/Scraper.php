@@ -28,6 +28,7 @@ namespace GispScraper\scrapers\gisp\orchestrators;
 
 use GispScraper\infrastructure\Config;
 use GispScraper\relevance\ScenarioMatcher;
+use GispScraper\relevance\dto\DocumentRelevanceResult;
 use GispScraper\relevance\repositories\IntegrityErrorRepository;
 use GispScraper\helpers\FileHelper;
 use GispScraper\helpers\Logger;
@@ -209,6 +210,13 @@ class Scraper
             $this->runRepairMode();
             $this->driverHolder->quit();
             Logger::log("Режим восстановления завершён, обработано мер: {$this->total}");
+            return;
+        }
+
+        if ($this->config->onlyErrors()) {
+            $this->runOnlyErrorsMode();
+            $this->driverHolder->quit();
+            Logger::log("Режим «только ошибки» завершён, обработано мер: {$this->total}");
             return;
         }
 
@@ -537,6 +545,66 @@ class Scraper
             }
             Logger::log("Восстановление меры {$id}");
             $this->processWithRetry((string)$id, 'repair_error');
+            sleep(rand($delayMin, $delayMax));
+        }
+    }
+
+    /**
+     * Режим «только ошибки»: обрабатывает меры с measure_errors или
+     * документом со статусом «не актуален»/«ошибка».
+     *
+     * Успешные меры и данные других мер не очищаются; старые ошибки
+     * выбранных мер удаляются перед повторной проверкой.
+     *
+     * @return void
+     */
+    private function runOnlyErrorsMode(): void
+    {
+        Logger::log('=== РЕЖИМ «ТОЛЬКО ОШИБКИ» ===');
+
+        $stmt = $this->db->prepare("
+            SELECT DISTINCT measure_id FROM measure_errors
+            UNION
+            SELECT DISTINCT measure_id FROM document_relevance
+            WHERE status IN (?, ?)
+            ORDER BY measure_id
+        ");
+        $stmt->execute([
+            DocumentRelevanceResult::STATUS_OUTDATED,
+            DocumentRelevanceResult::STATUS_ERROR,
+        ]);
+        $ids = $stmt->fetchAll(PDO::FETCH_COLUMN);
+
+        $regionId = $this->config->regionId();
+        if ($regionId !== '') {
+            $ids = array_values(array_intersect($ids, $this->scenarioMatcher->getMeasureIdsForRegion($regionId)));
+            Logger::log("Регион {$regionId}: фильтр «только ошибки», осталось мер: " . count($ids));
+        }
+
+        $testMeasureIds = $this->config->testMeasureIds();
+        if ($regionId === '' && $this->config['mode'] === 'test' && $testMeasureIds !== []) {
+            $ids = array_values(array_intersect($ids, $testMeasureIds));
+        }
+
+        if ($ids === []) {
+            Logger::log('Меры с ошибками не найдены.');
+            return;
+        }
+
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $clear = $this->db->prepare("DELETE FROM measure_errors WHERE measure_id IN ({$placeholders})");
+        $clear->execute($ids);
+
+        Logger::log('Найдено мер с ошибками: ' . count($ids));
+        $delayMin = $this->config['delays']['min'];
+        $delayMax = $this->config['delays']['max'];
+
+        foreach ($ids as $id) {
+            if ($this->fatalError) {
+                break;
+            }
+            Logger::log("Повторная обработка меры {$id}");
+            $this->processWithRetry((string) $id);
             sleep(rand($delayMin, $delayMax));
         }
     }

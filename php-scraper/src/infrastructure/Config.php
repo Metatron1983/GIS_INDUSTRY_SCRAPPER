@@ -62,6 +62,16 @@ final class Config implements ArrayAccess
     }
 
     /**
+     * Признак режима «только ошибки».
+     *
+     * @return bool
+     */
+    public function onlyErrors(): bool
+    {
+        return filter_var($this->values['only_errors'] ?? false, FILTER_VALIDATE_BOOLEAN);
+    }
+
+    /**
      * Список тестовых мер.
      *
      * @return array

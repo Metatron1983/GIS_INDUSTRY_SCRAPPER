@@ -283,6 +283,7 @@ return (static function (bool $withCookieJar): array {
     // ParserFactory::buildRegionalDependencies().
     $regionalDependencies = [
         'httpClient' => $dependencies->httpClient,
+        'fileDownloader' => $dependencies->fileDownloader,
         'fileTextReader' => $dependencies->fileTextReader,
         'dateExtractor' => $dependencies->dateExtractor,
         'documentValidator' => $dependencies->documentValidator,

@@ -83,7 +83,10 @@ final class RelevanceAggregator
                 case DocumentRelevanceResult::STATUS_ACTUAL:
                     $aggregates['actual']++;
                     if ($result['text'] !== null) {
-                        $texts[$documentConfig['GISP_url']] = $result['text'];
+                        $textKey = (string) ($result['text_key'] ?? $documentConfig['GISP_url'] ?? '');
+                        if ($textKey !== '') {
+                            $texts[$textKey] = $result['text'];
+                        }
                     }
                     break;
 
@@ -124,6 +127,7 @@ final class RelevanceAggregator
             && $aggregates['errors'] === 0
             && $aggregates['outdated'] === 0
             && $aggregates['backlog'] === 0
+            && !empty($texts)
             && empty($exceptions);
 
         return new RelevanceCheckResult(

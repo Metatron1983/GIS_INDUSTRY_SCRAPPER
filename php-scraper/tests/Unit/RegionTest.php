@@ -17,6 +17,14 @@ final class RegionTest extends TestCase
         $this->assertSame('', $empty->regionId());
     }
 
+    public function testConfigOnlyErrorsFlag(): void
+    {
+        $this->assertTrue((new Config(['only_errors' => 'true']))->onlyErrors());
+        $this->assertTrue((new Config(['only_errors' => true]))->onlyErrors());
+        $this->assertFalse((new Config(['only_errors' => 'false']))->onlyErrors());
+        $this->assertFalse((new Config([]))->onlyErrors());
+    }
+
     public function testScenarioMatcherMapsMeasureRegionIds(): void
     {
         $path = tempnam(sys_get_temp_dir(), 'scenarios_');
