@@ -15,17 +15,18 @@ return [
     // ============================================
     // Обязательные параметры – должны быть заданы в .env
     'base_url' => getenv('BASE_URL'),                // Базовый URL сайта ГИСП
-    'navigator_url' => getenv('NAVIGATOR_URL'),      // URL навигатора с фильтром
+    'navigator_url' => getenv('NAVIGATOR_URL'),      // URL навигатора; регион добавляется из REGION_ID
     'items_per_page' => getenv('ITEMS_PER_PAGE'),    // Количество мер на странице
     'max_retries' => getenv('MAX_RETRIES'),          // Повторные попытки HTTP
 
     // ============================================
     // РЕЖИМЫ РАБОТЫ СКРАППЕРА
     // ============================================
-    'mode' => getenv('MODE'),                        // prod/test/repair – обязательный
+    'mode' => getenv('MODE'),                        // prod/test/repair – обязательный; регион приоритетнее TEST_MEASURE_IDS/TEST_LIMIT
     'clean_start' => getenv('CLEAN_START'),          // true/false – обязательный
-    'test_measure_ids' => getenv('TEST_MEASURE_IDS') !== false ? array_filter(array_map('trim', explode(',', getenv('TEST_MEASURE_IDS')))) : [],                                              // Список ID через запятую, может быть null
-    'test_limit' => getenv('TEST_LIMIT'),            // Лимит тестовых мер, обязательный
+    'test_measure_ids' => getenv('TEST_MEASURE_IDS') !== false ? array_filter(array_map('trim', explode(',', getenv('TEST_MEASURE_IDS')))) : [], // Список ID через запятую; при REGION_ID игнорируется
+    'test_limit' => getenv('TEST_LIMIT'),            // Лимит тестовых мер; при REGION_ID игнорируется
+    'region_id' => getenv('REGION_ID') !== false ? trim((string) getenv('REGION_ID')) : '', // ID региона для фильтра ГИСП; пусто — без региона
 
     // ============================================
     // ПУТИ К ФАЙЛОВОМУ ХРАНИЛИЩУ (жёстко заданы, не из .env)

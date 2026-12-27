@@ -74,6 +74,16 @@ final class Config implements ArrayAccess
     }
 
     /**
+     * ID выбранного региона.
+     *
+     * @return string
+     */
+    public function regionId(): string
+    {
+        return trim((string) ($this->values['region_id'] ?? ''));
+    }
+
+    /**
      * Массив конфигурации.
      *
      * @return array

@@ -178,6 +178,9 @@ return (static function (bool $withCookieJar): array {
     $seleniumConfigGarant['browser_rotation'] = false;
     $seleniumConfigGarant['browser_list'] = null;
     $seleniumConfigGarant['headless'] = false;
+    $seleniumConfigGarant['language'] = 'ru-RU';
+    $seleniumConfigGarant['language_rotation'] = false;
+    $seleniumConfigGarant['language_list'] = null;
     $seleniumConfigGarant['page_load_strategy'] = 'eager';
     $seleniumConfigGarant['page_load_strategy_rotation'] = false;
     $seleniumConfigGarant['page_load_strategy_list'] = null;

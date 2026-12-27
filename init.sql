@@ -92,6 +92,23 @@ CREATE TABLE IF NOT EXISTS measure_errors (
 ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- ============================================================
+-- Таблица integrity_errors
+-- Ошибки проверки целостности measure_scenarios.json и ГИСП.
+-- ============================================================
+CREATE TABLE IF NOT EXISTS integrity_errors (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    region_id VARCHAR(50) NOT NULL,
+    measure_id VARCHAR(50) NOT NULL,
+    error_type VARCHAR(100) NOT NULL,
+    gisp_url VARCHAR(1000) NULL,
+    document_name VARCHAR(500) NULL,
+    message TEXT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_integrity_region (region_id),
+    INDEX idx_integrity_measure (measure_id)
+) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- ============================================================
 -- Таблица reports
 -- Хранит сгенерированные отчёты (в JSON-формате) и путь к файлу.
 -- ============================================================

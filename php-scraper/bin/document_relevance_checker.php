@@ -16,8 +16,9 @@
  * untraceable_DOC) тоже проверяются: RelevanceChecker сам решает,
  * какой парсер вызвать.
  *
- * Работает в режимах test и prod. В режиме test список мер берётся из
- * config['test_measure_ids']. В режиме prod — все меры из таблицы measures.
+ * Работает в режимах test и prod. При заданном REGION_ID берутся меры
+ * региона из JSON; при пустом REGION_ID в test список идёт из
+ * config['test_measure_ids'], в prod — все меры из таблицы measures.
  * Режим repair не поддерживается (отложен).
  *
  * Общая сборка приложения (конфиг, PDO, Guzzle-клиент, оба драйвера
@@ -58,9 +59,13 @@ $urlNormalizer = $app['urlNormalizer'];
 // ============================================
 
 $mode = $config['mode'];
+$regionId = $config->regionId();
 $measureIds = [];
 
-if ($mode === 'test') {
+if (in_array($mode, ['test', 'prod'], true) && $regionId !== '') {
+    $measureIds = $scenarioMatcher->getMeasureIdsForRegion($regionId);
+    Logger::log("Регион {$regionId}: список мер из JSON: " . implode(', ', $measureIds));
+} elseif ($mode === 'test') {
     $measureIds = $config['test_measure_ids'];
     Logger::log("Режим test: список мер из TEST_MEASURE_IDS: " . implode(', ', $measureIds));
 } elseif ($mode === 'prod') {

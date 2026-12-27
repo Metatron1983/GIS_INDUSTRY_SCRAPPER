@@ -31,6 +31,11 @@ class ScenarioMatcher
     private array $regionsMap = [];
 
     /**
+     * @var array Карта region_id: measure_id => region_id
+     */
+    private array $regionIdsMap = [];
+
+    /**
      * @var string Путь к файлу сценариев
      */
     private string $scenariosPath;
@@ -82,6 +87,7 @@ class ScenarioMatcher
             }
 
             $regionName = (string) ($region['region_name'] ?? '');
+            $regionId = (string) ($region['region_id'] ?? '');
 
             foreach ($region['measures'] as $measure) {
                 if (!isset($measure['measure_id'])) {
@@ -99,6 +105,9 @@ class ScenarioMatcher
 
                 if ($regionName !== '') {
                     $this->regionsMap[$measureId] = $regionName;
+                }
+                if ($regionId !== '') {
+                    $this->regionIdsMap[$measureId] = $regionId;
                 }
             }
         }
@@ -145,6 +154,31 @@ class ScenarioMatcher
     public function getRegion(string $measureId): ?string
     {
         return $this->regionsMap[$measureId] ?? null;
+    }
+
+    /**
+     * Возвращает ID региона для указанной меры.
+     *
+     * @param string $measureId ID меры.
+     * @return string|null
+     */
+    public function getRegionId(string $measureId): ?string
+    {
+        return $this->regionIdsMap[$measureId] ?? null;
+    }
+
+    /**
+     * Возвращает ID мер выбранного региона.
+     *
+     * @param string $regionId ID региона.
+     * @return string[]
+     */
+    public function getMeasureIdsForRegion(string $regionId): array
+    {
+        return array_map(
+            static fn ($measureId): string => (string) $measureId,
+            array_keys($this->regionIdsMap, $regionId, true)
+        );
     }
 
     /**

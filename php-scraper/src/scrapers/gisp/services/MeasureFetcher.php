@@ -53,7 +53,19 @@ class MeasureFetcher implements MeasureFetcherInterface
         $fullUrl = $this->config['navigator_url'];
         $parsed = parse_url($fullUrl);
         $path = rtrim($parsed['path'], '/');
-        $query = $parsed['query'];
+        $query = $parsed['query'] ?? '';
+
+        $regionId = $this->config->regionId();
+        if ($regionId !== '') {
+            $query = preg_replace(
+                '/(^|&)region(?:%5B%5D|\[\])=[^&]*/',
+                '',
+                $query
+            ) ?? $query;
+            $query = ltrim($query, '&');
+            $regionParam = 'region%5B%5D=' . rawurlencode($regionId);
+            $query = $query === '' ? $regionParam : $query . '&' . $regionParam;
+        }
 
         if ($page === 1) {
             $relative = $path . '/?' . $query;

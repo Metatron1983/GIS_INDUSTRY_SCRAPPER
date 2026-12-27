@@ -27,6 +27,8 @@ namespace GispScraper\scrapers\gisp\orchestrators;
  */
 
 use GispScraper\infrastructure\Config;
+use GispScraper\relevance\ScenarioMatcher;
+use GispScraper\relevance\repositories\IntegrityErrorRepository;
 use GispScraper\helpers\FileHelper;
 use GispScraper\helpers\Logger;
 use PDO;
@@ -43,9 +45,9 @@ use GispScraper\scrapers\gisp\parsers\NpaParser;
  * Класс Scraper – главный оркестратор процесса сбора данных.
  *
  * Поддерживаемые режимы:
- * - prod  : полный сбор всех мер (с очисткой, если clean_start=true).
- * - test  : обработка только указанных ID мер (TEST_MEASURE_IDS).
- * - repair: дозагрузка мер, которые ранее завершились с ошибкой 'processing_error'.
+ * - prod  : полный сбор всех мер (с очисткой, если clean_start=true);
+ * - test  : при пустом REGION_ID — ID из TEST_MEASURE_IDS или TEST_LIMIT; при заданном REGION_ID — все меры региона;
+ * - repair: дозагрузка мер с ошибкой 'processing_error'; при REGION_ID — только ошибки региона.
  *   В этом режиме CLEAN_START игнорируется, данные не удаляются.
  *
  * При ошибке сессии Selenium — пересоздание драйвера через
@@ -141,6 +143,12 @@ class Scraper
     private NpaParser $npaParser;
 
     /**
+     * Матчер сценариев: карта мер по региону для repair.
+     * @var ScenarioMatcher
+     */
+    private ScenarioMatcher $scenarioMatcher;
+
+    /**
      * Конструктор.
      *
      * @param array $config                     Конфигурация (из config.php)
@@ -164,7 +172,8 @@ class Scraper
         MeasureListParser $listParser,
         MeasureDetailParser $detailParser,
         TabParser $tabParser,
-        NpaParser $npaParser
+        NpaParser $npaParser,
+        ScenarioMatcher $scenarioMatcher
     ) {
         $this->config = $config;
         $this->db = $db;
@@ -176,6 +185,7 @@ class Scraper
         $this->detailParser = $detailParser;
         $this->tabParser = $tabParser;
         $this->npaParser = $npaParser;
+        $this->scenarioMatcher = $scenarioMatcher;
     }
 
     /**
@@ -186,6 +196,13 @@ class Scraper
     public function run(): void
     {
         $mode = $this->config['mode'];
+        $regionId = $this->config->regionId();
+
+        if ($regionId !== '' && $this->scenarioMatcher->getMeasureIdsForRegion($regionId) === []) {
+            Logger::log("Регион {$regionId} не найден в measure_scenarios.json. Завершение.");
+            $this->driverHolder->quit();
+            return;
+        }
 
         // Режим repair – дозагрузка упавших мер, очистка игнорируется
         if ($mode === 'repair') {
@@ -201,7 +218,9 @@ class Scraper
         $testLimit = $this->config['test_limit'];
         $testMeasureIds = $this->config['test_measure_ids'];
 
-        if ($mode === 'test' && !empty($testMeasureIds)) {
+        if ($regionId !== '' && ($mode === 'test' || $mode === 'prod')) {
+            $this->runNormalMode($mode, 0);
+        } elseif ($mode === 'test' && !empty($testMeasureIds)) {
             $this->runTestMode($testMeasureIds);
         } else {
             $this->runNormalMode($mode, $testLimit);
@@ -306,18 +325,61 @@ class Scraper
     }
 
     /**
-     * Очищает папку документов и все таблицы базы данных,
-     * если в конфигурации установлен clean_start = true.
+     * Очищает данные только выбранного региона.
+     *
+     * @param string $regionId ID региона.
+     * @return void
+     */
+    private function cleanRegion(string $regionId): void
+    {
+        $measureIds = $this->scenarioMatcher->getMeasureIdsForRegion($regionId);
+        Logger::log(
+            "=== ОЧИСТКА РЕГИОНА {$regionId} (CLEAN_START=true), мер: "
+                . count($measureIds) . " ==="
+        );
+
+        $docPath = $this->config['documents_path'];
+        foreach ($measureIds as $measureId) {
+            FileHelper::removeDirectory($docPath . '/' . $measureId);
+        }
+
+        if ($measureIds !== []) {
+            $placeholders = implode(',', array_fill(0, count($measureIds), '?'));
+            $stmt = $this->db->prepare(
+                "DELETE FROM measures WHERE measure_id IN ({$placeholders})"
+            );
+            $stmt->execute($measureIds);
+        }
+
+        $integrityErrors = new IntegrityErrorRepository($this->db);
+        $integrityErrors->ensureTable();
+        $integrityErrors->clearRegion($regionId);
+
+        Logger::log("Данные региона {$regionId} очищены.");
+    }
+
+    /**
+     * Очищает папку документов и таблицы базы данных:
+     * при REGION_ID — только меры региона, иначе всё.
+     * Работает, если в конфигурации установлен clean_start = true.
      *
      * @return void
      */
     private function cleanStartIfNeeded(): void
     {
-        if (!$this->config['clean_start']) {
+        if (!$this->config->cleanStart()) {
+            return;
+        }
+
+        $regionId = $this->config->regionId();
+        if ($regionId !== '') {
+            $this->cleanRegion($regionId);
             return;
         }
 
         Logger::log("=== ЗАПУСК С ОЧИСТКОЙ (CLEAN_START=true) ===");
+
+        (new IntegrityErrorRepository($this->db))->ensureTable();
 
         // Удаляем и пересоздаём папку documents
         $docPath = $this->config['documents_path'];
@@ -336,6 +398,7 @@ class Scraper
             'document_relevance',
             'measure_texts',
             'measures',
+            'integrity_errors',
             'reports',
         ];
         foreach ($tables as $table) {
@@ -448,6 +511,15 @@ class Scraper
         ");
         $stmt->execute();
         $repairIds = $stmt->fetchAll(PDO::FETCH_COLUMN);
+
+        $regionId = $this->config->regionId();
+        if ($regionId !== '') {
+            $regionMeasureIds = $this->scenarioMatcher->getMeasureIdsForRegion($regionId);
+            $repairIds = array_values(array_intersect($repairIds, $regionMeasureIds));
+            Logger::log(
+                "Регион {$regionId}: фильтр repair, осталось мер: " . count($repairIds)
+            );
+        }
 
         if (empty($repairIds)) {
             Logger::log("Нет мер для восстановления (ошибки типа 'processing_error' не найдены).");

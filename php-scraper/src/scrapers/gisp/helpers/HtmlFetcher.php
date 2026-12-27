@@ -121,8 +121,9 @@ class HtmlFetcher
     private function fetchViaGuzzle(string $url): ?string
     {
         try {
-            $this->rotateGuzzleHeaders();
-            $response = $this->guzzleClient->get($url);
+            $response = $this->guzzleClient->get($url, [
+                'headers' => $this->buildGuzzleHeaders(),
+            ]);
             return (string) $response->getBody();
         } catch (\Exception $e) {
             Logger::log("Guzzle ошибка при загрузке {$url}: " . $e->getMessage());
@@ -172,18 +173,6 @@ class HtmlFetcher
         $headers['Accept-Encoding'] = 'gzip, deflate, br';
 
         return $headers;
-    }
-
-    /**
-     * Ротирует заголовки Guzzle (User-Agent, Accept-Language, Referer) перед каждым запросом.
-     *
-     * @return void
-     */
-    private function rotateGuzzleHeaders(): void
-    {
-        $this->guzzleClient->setHeader('User-Agent', $this->getRandomUserAgent());
-        $this->guzzleClient->setHeader('Accept-Language', $this->getRandomAcceptLanguage());
-        $this->guzzleClient->setHeader('Referer', $this->getRandomReferer());
     }
 
     /**

@@ -134,7 +134,8 @@ $scraper = new Scraper(
     $listParser,
     $detailParser,
     $tabParser,
-    $npaParser
+    $npaParser,
+    $scenarioMatcher
 );
 
 $scraper->run();

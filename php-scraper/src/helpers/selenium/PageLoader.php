@@ -53,6 +53,11 @@ class PageLoader
     ];
 
     /**
+     * Максимальное время ожидания автоматического прохождения DDoS-Guard.
+     */
+    private const DDOS_WAIT_TIMEOUT = 30;
+
+    /**
      * Держатель Selenium WebDriver. Актуальный драйвер берётся через
      * getDriver() при каждой попытке загрузки.
      * @var DriverHolder
@@ -175,6 +180,13 @@ class PageLoader
         // Ожидание body с таймаутом из конфигурации
         $this->waitForElement($driver, WebDriverBy::tagName('body'), $this->waitTimeout);
 
+        // DDoS-Guard может сам пропустить браузер после проверки;
+        // ждём завершения challenge в этой же сессии, не пересоздавая её.
+        if ($this->isDdosChallenge()) {
+            Logger::log("PageLoader: ждём прохождения DDoS-Guard для {$url}");
+            $this->waitForDdosChallengeToPass($driver);
+        }
+
         // Если задан селектор — ждём его
         if ($waitSelector) {
             $this->waitForElement($driver, WebDriverBy::cssSelector($waitSelector), $timeout);
@@ -229,6 +241,29 @@ class PageLoader
             }
         }
         return false;
+    }
+
+    /**
+     * Ждёт, пока DDoS-Guard challenge завершится в текущей сессии.
+     *
+     * @param RemoteWebDriver $driver  Драйвер.
+     * @return void
+     * @throws WebDriverException Если challenge не завершился за отведённое время.
+     */
+    private function waitForDdosChallengeToPass(RemoteWebDriver $driver): void
+    {
+        $deadline = microtime(true) + self::DDOS_WAIT_TIMEOUT;
+        while (microtime(true) < $deadline) {
+            if (!$this->isDdosChallenge()) {
+                Logger::log("PageLoader: DDoS-Guard пройден");
+                return;
+            }
+            usleep(500000);
+        }
+
+        throw new WebDriverException(
+            'DDoS-Guard challenge не завершился за ' . self::DDOS_WAIT_TIMEOUT . ' сек.'
+        );
     }
 
     /**

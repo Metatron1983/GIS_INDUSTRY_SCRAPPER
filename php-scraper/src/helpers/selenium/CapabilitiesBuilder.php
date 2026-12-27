@@ -88,6 +88,10 @@ final class CapabilitiesBuilder
                 }
                 $chromeOptions->addArguments([
                     '--disable-blink-features=AutomationControlled',
+                    '--enable-webgl',
+                    '--ignore-gpu-blocklist',
+                    '--enable-unsafe-swiftshader',
+                    '--use-angle=swiftshader',
                     "--window-size={$windowSize}",
                     "--lang={$language}",
                 ]);

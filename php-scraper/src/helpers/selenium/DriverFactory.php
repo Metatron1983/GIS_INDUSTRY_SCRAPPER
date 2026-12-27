@@ -2,6 +2,7 @@
 
 namespace GispScraper\helpers\selenium;
 
+use Facebook\WebDriver\Chrome\ChromeDevToolsDriver;
 use Facebook\WebDriver\Remote\RemoteWebDriver;
 use GispScraper\helpers\Logger;
 
@@ -73,6 +74,18 @@ class DriverFactory
             );
 
             $driver = RemoteWebDriver::create($config['host'], $capabilities);
+
+            if (strtolower($browser) === 'chrome') {
+                try {
+                    $devTools = new ChromeDevToolsDriver($driver);
+                    $devTools->execute('Page.addScriptToEvaluateOnNewDocument', [
+                        'source' => "Object.defineProperty(navigator, 'webdriver', { get: () => false });",
+                    ]);
+                    Logger::log('Selenium: CDP-скрипт скрытия navigator.webdriver добавлен');
+                } catch (\Throwable $e) {
+                    Logger::log('Selenium: не удалось добавить CDP-скрипт: ' . $e->getMessage());
+                }
+            }
 
             Logger::log("Selenium драйвер создан (браузер: {$browser}, размер: {$windowSize}, язык: {$language}, стратегия: {$pageLoadStrategy})");
 

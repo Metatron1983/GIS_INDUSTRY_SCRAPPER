@@ -199,7 +199,10 @@ final class GarantPage
 
         $html = $this->fetchViaHttp($href);
         if ($html === null) {
-            // Если HTTP-сессия не сработала, возвращаемся к Selenium.
+            $html = $this->fetchViaBrowser($href);
+        }
+        if ($html === null) {
+            // Если HTTP и fetch в браузере не сработали, возвращаемся к Selenium.
             Logger::log("GarantPage: HTTP-переход не сработал для {$href}, новая Selenium-сессия");
             if (!$this->driverHolder->recreate()) {
                 Logger::log("GarantPage: не удалось пересоздать сессию для {$href}");
@@ -221,6 +224,7 @@ final class GarantPage
         $this->currentHtml = $html;
         $this->currentUrl = $href;
         $this->isFirst = false;
+        $this->rememberSession();
 
         return $this->currentHtml;
     }
@@ -241,6 +245,62 @@ final class GarantPage
             }
         } catch (\Throwable $e) {
             Logger::log("GarantPage: не удалось забрать cookies Selenium: " . $e->getMessage());
+        }
+    }
+
+    /**
+     * Загружает следующую страницу fetch-запросом из браузера.
+     *
+     * Использует cookies и сетевой стек Chrome, обходя 403, которые
+     * получает Guzzle после DDoS-Guard.
+     *
+     * @param string $url URL страницы.
+     * @return string|null HTML в UTF-8 или null при ошибке.
+     */
+    private function fetchViaBrowser(string $url): ?string
+    {
+        try {
+            $driver = $this->driverHolder->getDriver();
+            $driver->manage()->timeouts()->setScriptTimeout(30);
+
+            $script = <<<'JS'
+                const done = arguments[arguments.length - 1];
+                fetch(arguments[0], {
+                    credentials: 'include',
+                    headers: {
+                        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+                        'Accept-Language': 'ru-RU,ru;q=0.9,en;q=0.8'
+                    }
+                }).then(async (response) => {
+                    done({ status: response.status, body: await response.text() });
+                }).catch((error) => {
+                    done({ status: 0, error: String(error) });
+                });
+JS;
+            $result = $driver->executeAsyncScript($script, [$url]);
+            if (!is_array($result) || (int) ($result['status'] ?? 0) !== 200) {
+                Logger::log(
+                    "GarantPage: browser fetch не сработал для {$url}, статус "
+                    . (is_array($result) ? (int) ($result['status'] ?? 0) : 0)
+                );
+                return null;
+            }
+
+            $html = (string) ($result['body'] ?? '');
+            if ($html === ''
+                || str_contains($html, 'DDOS-GUARD')
+                || str_contains($html, 'Checking your browser')
+                || str_contains($html, 'Проверка браузера')
+                || !str_contains($html, 'id="doc_content"')
+            ) {
+                return null;
+            }
+
+            Logger::log("GarantPage: страница загружена через browser fetch: {$url}");
+            return $html;
+        } catch (\Throwable $e) {
+            Logger::log("GarantPage: browser fetch ошибка для {$url}: " . $e->getMessage());
+            return null;
         }
     }
 
