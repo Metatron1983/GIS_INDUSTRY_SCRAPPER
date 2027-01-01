@@ -36,6 +36,7 @@
  */
 
 use GispScraper\helpers\Logger;
+use GispScraper\relevance\repositories\LlmReadinessRepository;
 
 // Устанавливаем кодировку UTF-8 для вывода
 mb_internal_encoding('UTF-8');
@@ -53,6 +54,7 @@ $scenarioMatcher = $app['scenarioMatcher'];
 $relevanceChecker = $app['relevanceChecker'];
 $measureSaver = $app['measureSaver'];
 $urlNormalizer = $app['urlNormalizer'];
+$llmReadinessRepository = new LlmReadinessRepository($db);
 
 // ============================================
 // ОПРЕДЕЛЕНИЕ СПИСКА МЕР
@@ -153,6 +155,16 @@ foreach ($measureIds as $measureId) {
     try {
         $result = $relevanceChecker->check($measureId, $cardDocuments);
         $totalChecked++;
+
+        // Сохраняем признак готовности к LLM отдельно от document_relevance:
+        // LLM-процесс потом читает его и не запускает relevance повторно.
+        try {
+            $llmReadinessRepository->save($result);
+        } catch (\Throwable $e) {
+            Logger::log(
+                "Не удалось сохранить llmReady для меры {$measureId}: " . $e->getMessage()
+            );
+        }
 
         // Логируем сводку
         Logger::log(sprintf(

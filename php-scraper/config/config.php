@@ -52,12 +52,34 @@ return [
     ],
 
     // ============================================
-    // НАСТРОЙКИ YandexGPT (LLM)
+    // НАСТРОЙКИ LLM (внешние провайдеры)
     // ============================================
-    'yandex' => [
-        'api_key' => getenv('YANDEX_API_KEY'),       // обязательный
-        'folder_id' => getenv('YANDEX_FOLDER_ID'),   // обязательный
-        'model' => getenv('YANDEX_MODEL'),           // обязательный
+    // Провайдеры — доступы и параметры подключения.
+    // Задачи — какой провайдер и модель выполняют конкретную операцию.
+    // Сейчас задача одна: compare (сверка карточек с документами).
+    'llm' => [
+        'http' => [
+            'timeout' => (int) (getenv('LLM_HTTP_TIMEOUT') ?: 120),
+            'max_retries' => (int) (getenv('LLM_MAX_RETRIES') ?: 3),
+            'retry_base_delay_ms' => (int) (getenv('LLM_RETRY_BASE_DELAY_MS') ?: 1000),
+        ],
+        'tasks' => [
+            'compare' => [
+                'provider' => getenv('LLM_COMPARE_PROVIDER') ?: 'deepseek',
+                'model' => getenv('LLM_COMPARE_MODEL') ?: null,
+                'thinking' => getenv('LLM_COMPARE_THINKING') ?: 'disabled',
+                'max_tokens' => (int) (getenv('LLM_COMPARE_MAX_TOKENS') ?: 4096),
+                'temperature' => (float) (getenv('LLM_COMPARE_TEMPERATURE') ?: 0),
+            ],
+        ],
+        'providers' => [
+            'deepseek' => [
+                'driver' => 'openai-compatible',
+                'api_key' => getenv('LLM_DEEPSEEK_API_KEY') ?: null,
+                'base_url' => getenv('LLM_DEEPSEEK_BASE_URL') ?: 'https://api.deepseek.com',
+                'model' => getenv('LLM_DEEPSEEK_MODEL') ?: 'deepseek-flash',
+            ],
+        ],
     ],
 
     // ============================================

@@ -5,6 +5,7 @@ namespace GispScraper\scrapers\gisp\services;
 use GispScraper\helpers\Logger;
 use GispScraper\relevance\dto\RelevanceCheckResult;
 use GispScraper\relevance\RelevanceChecker;
+use GispScraper\relevance\repositories\LlmReadinessRepository;
 use GispScraper\scrapers\gisp\interfaces\MeasureSaverInterface;
 use Throwable;
 
@@ -30,15 +31,26 @@ final class MeasureRelevanceRunner
     private MeasureSaverInterface $saver;
 
     /**
+     * Сохранение признака llmReady (может отсутствовать в сборе без relevance).
+     * @var LlmReadinessRepository|null
+     */
+    private ?LlmReadinessRepository $llmReadinessRepository;
+
+    /**
      * Конструктор.
      *
-     * @param RelevanceChecker      $relevanceChecker Проверка актуальности.
-     * @param MeasureSaverInterface $saver            Сохранение ошибок.
+     * @param RelevanceChecker            $relevanceChecker        Проверка актуальности.
+     * @param MeasureSaverInterface       $saver                   Сохранение ошибок.
+     * @param LlmReadinessRepository|null $llmReadinessRepository  Сохранение llmReady.
      */
-    public function __construct(RelevanceChecker $relevanceChecker, MeasureSaverInterface $saver)
-    {
+    public function __construct(
+        RelevanceChecker $relevanceChecker,
+        MeasureSaverInterface $saver,
+        ?LlmReadinessRepository $llmReadinessRepository = null,
+    ) {
         $this->relevanceChecker = $relevanceChecker;
         $this->saver = $saver;
+        $this->llmReadinessRepository = $llmReadinessRepository;
     }
 
     /**
@@ -63,6 +75,16 @@ final class MeasureRelevanceRunner
                 'Критическая ошибка модуля проверки актуальности: ' . $e->getMessage()
             );
             return;
+        }
+
+        if ($this->llmReadinessRepository !== null) {
+            try {
+                $this->llmReadinessRepository->save($result);
+            } catch (Throwable $e) {
+                Logger::log(
+                    "Не удалось сохранить llmReady для меры {$measureId}: " . $e->getMessage()
+                );
+            }
         }
 
         $this->logRelevanceSummary($measureId, $result);

@@ -29,6 +29,7 @@ use GispScraper\scrapers\gisp\parsers\MeasureDetailParser;
 use GispScraper\scrapers\gisp\parsers\TabParser;
 use GispScraper\scrapers\gisp\parsers\NpaParser;
 use GispScraper\scrapers\gisp\orchestrators\Scraper;
+use GispScraper\relevance\repositories\LlmReadinessRepository;
 
 // ============================================
 // ОБЩАЯ СБОРКА ПРИЛОЖЕНИЯ
@@ -120,7 +121,8 @@ $measureProcessor = new MeasureProcessor(
     $driverHolder,
     $config,
     $urlNormalizer,
-    $documentRepository
+    $documentRepository,
+    new LlmReadinessRepository($db)
 );
 
 // Scraper – оркестратор

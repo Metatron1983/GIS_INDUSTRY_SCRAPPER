@@ -1,6 +1,6 @@
 # AGENTS.md — память проекта GIS_INDUSTRY_SCRAPPER
 
-Обновлён: 27.12.2026. Файл грузится в каждую сессию — держать коротким.
+Обновлён: 01.01.2027. Файл грузится в каждую сессию — держать коротким.
 Среда и запуск — `DOCS/10_ЗАПУСК_И_ПРОВЕРКА.md`; состояние — `DOCS/06_СОСТОЯНИЕ.md`; задачи — `DOCS/07_ПЛАН.md`; история — `DOCS/08_ИСТОРИЯ.md`.
 Документация проекта — `DOCS`.
 
@@ -8,12 +8,12 @@
 
 Парсинг ~2500 карточек мер поддержки ГИС Промышленность и 5000+ документов.
 Стек: Docker (mysql, php-scraper, selenium-hub + chrome/firefox/edge, n8n), PHP 8.2, MySQL 8.0.
-YandexGPT — на позднем этапе.
+LLM — этап 3, провайдер DeepSeek (YandexGPT исключён).
 Пилот: сценарии `FRP_online_update` (мера 9114476) и `legal_act_online_update` (мера 12446725).
 
-## 1.1. Текущее состояние (27.12.2026)
+## 1.1. Текущее состояние (01.01.2027)
 
-- Идёт этап 2 — региональный срез. `REGION_ID=56` в `.env`; фильтр ГИСП: `territory[]=6403438` («Региональный») + `region[]=56` (Челябинская область).
+- Этап 2 (региональный срез) закрыт 27.12.2026; текущий этап — 3 (LLM). `REGION_ID` в `.env` задаётся под задачу (например, 47 или 56); фильтр ГИСП: `territory[]=6403438` («Региональный») + `region[]=<REGION_ID>`.
 - Уровни запуска: `MODE` (prod/test/repair) → регион/ID/лимит → `CLEAN_START`; при заданном регионе ID и лимит игнорируются, repair и очистка — только по региону.
 - 27.12.2026: полный прогон региона 56 — 45 уникальных мер (49 обработок, 4 дубля), 4 меры в JSON; integrity — 41 `measure_missing_in_json`; прежние 41/44 устарели из-за изменившегося списка ГИСП. `12446740` — `errors=0`, текст `116930`.
 - Гарант: DDoS-Guard обходится WebGL-флагами, CDP-скрытием `navigator.webdriver`, `ru-RU` и browser fetch для следующих страниц.
@@ -21,7 +21,12 @@ YandexGPT — на позднем этапе.
 - JSON-only (2.9) реализован: `8802202` (страница) и `10902776` (файл) — `актуален`, `errors=0`; даты JSON-only не анализируются; `Servicepipe` и ссылки без расширения (`/pdf`) обработаны.
 - 2.5 `llm_exclude`, 2.3 `ONLY_ERRORS`, 2.7–2.8 закрыты 27.12.2026; `measure_texts` хранит стабильный URL, а не локальный путь.
 - DateExtractor: при нескольких редакциях берётся дата редакции с наибольшим номером; `10902776` и `9114476` — `2026-09-22`. Выверка: `php-scraper/tests/date_verification.md`.
-- Дальше по плану: этап 3 (LLM), Ф13 полный JSON региона, Ф4 сканы/OCR.
+- LLM-ready 6: `8802202`, `10902776`, `9114476`, `12446904`, `12446838`, `12447403`; признак `llmReady` сохраняется в `measure_llm_readiness` после проверки актуальности.
+- Этап 3 начат 01.01.2027: DeepSeek-клиент (Guzzle, `deepseek-flash`, thinking для сверки `disabled`), нейтральный llm-конфиг `providers`/`tasks`, YandexGPT удалён из кода и composer. Отдельные CLI: `bin/collect.php` (сбор без relevance/LLM), `bin/document_relevance_checker.php`, `bin/llm_compare.php` (`--list`, `--prepare`, `--probe`; без Selenium/OCR). Таблицы `measure_llm_readiness`, `llm_jobs`, `llm_cache`.
+- В этапе 3 готовы отбор по `llmReady`, DeepSeek-клиент и каркас пакетного/возобновляемого запуска (задачи 3.1, 3.2, 3.8). Ключ DeepSeek получен 01.01.2027, `--probe` пройден. Впереди: фрагменты, RAG, утверждения, промпт, сравнение и отчёт (3.3–3.7), проверка по возрастанию (3.9).
+- 01.01.2027 проверка без ключа на `9114476` пройдена: relevance — 2/2 актуальны, `errors=0`, `llmReady=true` (даты 2026-09-22 и 2026-10-29, тексты 32872 и 34724); `--list` и `--prepare` отработали, pending-задание создано. `.env` возвращён к рабочим значениям (Алтай), контейнер перезапущен. Пункт 2 закрыт.
+- 01.01.2027 ключ DeepSeek `gisp-scraper` получен и вписан в `.env` (LLM-блок), `--probe` пройден: `deepseek-flash`, JSON `{"ok": true}`, токены 46/5/51; доступ к API подтверждён. Реальная сверка ещё не запускалась; следующий шаг — 3.3 (фрагменты и RAG).
+- Дальше по плану: этап 3 (фрагменты/RAG/сверка), Ф13 полный JSON региона, Ф4 сканы/OCR; Ф14 — разрез JSON по регионам после 10 заполненных регионов (напоминание).
 - Тестовые кейсы: `php-scraper/storage/logs/тестовые_сценарии_регионов.md` (22).
 
 ## 2. Правила работы
@@ -115,7 +120,10 @@ YandexGPT — на позднем этапе.
 
 ```
 docker compose exec php-scraper php bin/app.php                          # полный цикл
+docker compose exec php-scraper php bin/collect.php                      # только сбор данных (без relevance и LLM)
 docker compose exec php-scraper php bin/document_relevance_checker.php   # только проверка актуальности
+docker compose exec php-scraper php bin/llm_compare.php --list           # LLM-ready меры (без Selenium/OCR)
+docker compose exec php-scraper php bin/llm_compare.php --probe          # проверка ключа DeepSeek (нужен ключ в .env)
 docker compose exec php-scraper php bin/region_integrity_check.php       # целостность выбранного региона
 docker compose up -d php-scraper                                        # после правки .env
 docker compose down -v && docker compose up -d                           # пересоздание БД (потеря данных)
@@ -150,6 +158,7 @@ docker exec -it gisp_mysql mysql -ugisp_user -pgisp_pass123 gisp_db --default-ch
 - Selenium: `SELENIUM_PAGE_LOAD_STRATEGY_LIST=normal,eager`, стратегия `none` исключена.
   Для Гаранта — отдельный драйвер с `eager`.
 - Таймауты сессий Selenium — 900 секунд.
+- LLM-таблицы (`measure_llm_readiness`, `llm_jobs`, `llm_cache`) создаются `ensureTable()`; готовность меры появляется в `measure_llm_readiness` только после relevance-проверки новым кодом.
 - Без «Полного доступа» Docker и Git Bash недоступны; для правки файлов достаточно «Записи в рабочей области».
 
 ## 7. Где живёт состояние

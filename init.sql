@@ -188,3 +188,74 @@ CREATE TABLE IF NOT EXISTS other_sites_documents (
     FOREIGN KEY (measure_id) REFERENCES measures(measure_id) ON DELETE CASCADE,
     UNIQUE KEY uniq_measure_gisp_url (measure_id, gisp_url) -- Один документ ГИСП — одна запись о файле с другого сайта
 ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- ============================================================
+-- Таблица measure_llm_readiness
+-- Хранит признак llmReady по мере, вычисленный при проверке
+-- актуальности. LLM-процесс читает готовность отсюда и не запускает
+-- relevance/Selenium/OCR повторно. При удалении меры запись удаляется
+-- каскадно.
+-- ============================================================
+CREATE TABLE IF NOT EXISTS measure_llm_readiness (
+    measure_id VARCHAR(50) NOT NULL PRIMARY KEY,
+    llm_ready TINYINT(1) NOT NULL DEFAULT 0,
+    documents_total INT NOT NULL DEFAULT 0,
+    documents_checked INT NOT NULL DEFAULT 0,
+    documents_actual INT NOT NULL DEFAULT 0,
+    documents_outdated INT NOT NULL DEFAULT 0,
+    documents_errors INT NOT NULL DEFAULT 0,
+    documents_skipped INT NOT NULL DEFAULT 0,
+    documents_backlog INT NOT NULL DEFAULT 0,
+    exceptions_count INT NOT NULL DEFAULT 0,
+    exceptions_json LONGTEXT NULL,
+    checked_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_llm_readiness_measure FOREIGN KEY (measure_id)
+        REFERENCES measures(measure_id) ON DELETE CASCADE
+) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- ============================================================
+-- Таблица llm_jobs
+-- Очередь LLM-заданий с чекпоинтами. Одно задание — мера + задача +
+-- хеш входных данных. Статусы: pending, in_progress, done, error.
+-- attempts ограничивает число попыток; result_json хранит результат
+-- обработчика задания. При изменении входов создаётся новая строка
+-- с другим input_hash; выполненная история сохраняется.
+-- ============================================================
+CREATE TABLE IF NOT EXISTS llm_jobs (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    measure_id VARCHAR(50) NOT NULL,
+    task VARCHAR(50) NOT NULL,
+    input_hash CHAR(64) NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'pending',
+    attempts INT NOT NULL DEFAULT 0,
+    last_error TEXT NULL,
+    result_json JSON NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    started_at DATETIME NULL,
+    finished_at DATETIME NULL,
+    UNIQUE KEY uniq_llm_job_input (measure_id, task, input_hash),
+    KEY idx_llm_jobs_status (task, status),
+    CONSTRAINT fk_llm_jobs_measure FOREIGN KEY (measure_id)
+        REFERENCES measures(measure_id) ON DELETE CASCADE
+) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- ============================================================
+-- Таблица llm_cache
+-- Кэш ответов LLM по ключу LlmRequestKey: провайдер + модель +
+-- сообщения + параметры запроса. Позволяет не оплачивать повторный
+-- одинаковый запрос. Ключ не зависит от меры: одинаковый запрос из
+-- разных мер переиспользует ответ.
+-- ============================================================
+CREATE TABLE IF NOT EXISTS llm_cache (
+    cache_key CHAR(64) NOT NULL PRIMARY KEY,
+    provider VARCHAR(50) NOT NULL,
+    model VARCHAR(100) NOT NULL,
+    response_json LONGTEXT NOT NULL,
+    prompt_tokens INT NOT NULL DEFAULT 0,
+    completion_tokens INT NOT NULL DEFAULT 0,
+    total_tokens INT NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_used_at DATETIME NULL,
+    hit_count INT NOT NULL DEFAULT 0
+) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;

@@ -29,7 +29,10 @@ namespace GispScraper\scrapers\gisp\orchestrators;
 use GispScraper\infrastructure\Config;
 use GispScraper\relevance\ScenarioMatcher;
 use GispScraper\relevance\dto\DocumentRelevanceResult;
+use GispScraper\relevance\repositories\LlmReadinessRepository;
 use GispScraper\relevance\repositories\IntegrityErrorRepository;
+use GispScraper\compare\llm\LlmJobRepository;
+use GispScraper\compare\llm\LlmResponseCache;
 use GispScraper\helpers\FileHelper;
 use GispScraper\helpers\Logger;
 use PDO;
@@ -388,6 +391,11 @@ class Scraper
         Logger::log("=== ЗАПУСК С ОЧИСТКОЙ (CLEAN_START=true) ===");
 
         (new IntegrityErrorRepository($this->db))->ensureTable();
+        // LLM-таблицы создаются при необходимости, чтобы очистка не падала
+        // на базе, где LLM-процесс ещё ни разу не запускался.
+        (new LlmReadinessRepository($this->db))->ensureTable();
+        (new LlmJobRepository($this->db))->ensureTable();
+        (new LlmResponseCache($this->db))->ensureTable();
 
         // Удаляем и пересоздаём папку documents
         $docPath = $this->config['documents_path'];
@@ -405,6 +413,9 @@ class Scraper
             'measure_errors',
             'document_relevance',
             'measure_texts',
+            'measure_llm_readiness',
+            'llm_jobs',
+            'llm_cache',
             'measures',
             'integrity_errors',
             'reports',

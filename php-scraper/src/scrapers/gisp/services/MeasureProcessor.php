@@ -41,6 +41,7 @@ use GispScraper\scrapers\gisp\interfaces\MeasureSaverInterface;
 use GispScraper\scrapers\gisp\interfaces\DateExtractorServiceInterface;
 use GispScraper\relevance\RelevanceChecker;
 use GispScraper\relevance\ScenarioMatcher;
+use GispScraper\relevance\repositories\LlmReadinessRepository;
 use GispScraper\helpers\UrlNormalizer;
 use GispScraper\scrapers\gisp\repositories\DocumentRepository;
 
@@ -75,6 +76,13 @@ class MeasureProcessor implements MeasureProcessorInterface
     private MeasureRelevanceRunner $relevanceRunner;
 
     /**
+     * Выполнять ли проверку актуальности после сбора.
+     * false — режим сбора данных (bin/collect.php): relevance и LLM не запускаются.
+     * @var bool
+     */
+    private bool $runRelevance;
+
+    /**
      * Репозиторий документов. Используется для чтения file_path
      * и extracted_date из таблицы documents перед проверкой
      * актуальности (buildCardDocuments).
@@ -102,6 +110,8 @@ class MeasureProcessor implements MeasureProcessorInterface
      * @param array                           $config                 Конфигурация проекта.
      * @param UrlNormalizer                   $urlNormalizer          Нормализатор URL для сверки карточки с JSON.
      * @param DocumentRepository              $documentRepository     Репозиторий documents: чтение file_path и extracted_date.
+     * @param LlmReadinessRepository|null     $llmReadinessRepository Сохранение llmReady (null — не сохранять).
+     * @param bool                            $runRelevance           Запускать ли relevance после сбора (false — только сбор).
      */
     public function __construct(
         MeasureDetailParser $detailParser,
@@ -115,7 +125,9 @@ class MeasureProcessor implements MeasureProcessorInterface
         DriverHolder $driverHolder,
         Config $config,
         UrlNormalizer $urlNormalizer,
-        DocumentRepository $documentRepository
+        DocumentRepository $documentRepository,
+        ?LlmReadinessRepository $llmReadinessRepository = null,
+        bool $runRelevance = true
     ) {
         $this->detailParser = $detailParser;
         $this->tabParser = $tabParser;
@@ -133,7 +145,12 @@ class MeasureProcessor implements MeasureProcessorInterface
             $saver
         );
         $this->downloadableLinksFilter = new DownloadableLinksFilter();
-        $this->relevanceRunner = new MeasureRelevanceRunner($relevanceChecker, $saver);
+        $this->runRelevance = $runRelevance;
+        $this->relevanceRunner = new MeasureRelevanceRunner(
+            $relevanceChecker,
+            $saver,
+            $llmReadinessRepository
+        );
     }
 
     /**
@@ -253,24 +270,28 @@ class MeasureProcessor implements MeasureProcessorInterface
                 // buildCardDocuments читает из documents путь к скачанному
                 // файлу и извлечённую дату, чтобы relevance-модуль не
                 // скачивал файл из ГИСП повторно.
-                $cardDocuments = $this->buildCardDocuments($measureId, $npaData['npa_links']);
-                $this->relevanceRunner->run($measureId, $cardDocuments);
-            } else {
-                $hasJsonOnly = false;
-                foreach ($this->scenarioMatcher->getDocuments($measureId) as $jsonDocument) {
-                    if (($jsonDocument['json_only'] ?? false) === true) {
-                        $hasJsonOnly = true;
-                        break;
-                    }
+                if ($this->runRelevance) {
+                    $cardDocuments = $this->buildCardDocuments($measureId, $npaData['npa_links']);
+                    $this->relevanceRunner->run($measureId, $cardDocuments);
                 }
+            } else {
+                if ($this->runRelevance) {
+                    $hasJsonOnly = false;
+                    foreach ($this->scenarioMatcher->getDocuments($measureId) as $jsonDocument) {
+                        if (($jsonDocument['json_only'] ?? false) === true) {
+                            $hasJsonOnly = true;
+                            break;
+                        }
+                    }
 
-                if ($hasJsonOnly) {
-                    $this->relevanceRunner->run($measureId, []);
-                } else {
-                    // Случай: у меры нет документов для проверки (пустой список)
-                    $errorText = 'У меры отсутствуют документы для проверки (пустой список)';
-                    Logger::log("Мера {$measureId}: {$errorText}");
-                    $this->saver->saveError($measureId, 'no_documents_for_relevance', $errorText);
+                    if ($hasJsonOnly) {
+                        $this->relevanceRunner->run($measureId, []);
+                    } else {
+                        // Случай: у меры нет документов для проверки (пустой список)
+                        $errorText = 'У меры отсутствуют документы для проверки (пустой список)';
+                        Logger::log("Мера {$measureId}: {$errorText}");
+                        $this->saver->saveError($measureId, 'no_documents_for_relevance', $errorText);
+                    }
                 }
             }
         } catch (\Exception $e) {
