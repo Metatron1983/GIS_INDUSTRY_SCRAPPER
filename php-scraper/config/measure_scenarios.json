@@ -253,6 +253,42 @@
                             }
                         }
                     ]
+                },
+                {
+                    "measure_id": "10902768",
+                    "documents": [
+                        {
+                            "GISP_url": "https://bod.frprf.ru/public/documents/standart-fonda-usloviya-finansirovaniya-proektov-po-programme-proekty-razvitiya",
+                            "scenario": "FRP_online_update",
+                            "llm_exclude": false,
+                            "params": {}
+                        },
+                        {
+                            "json_only": true,
+                            "scenario": "other_act_offline_update_Link",
+                            "llm_exclude": false,
+                            "params": {
+                                "target_url": "https://gisp.gov.ru/nmp/measure/9172540",
+                                "is_doc": true,
+                                "target_words": "Скачать условия"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "measure_id": "12446892",
+                    "documents": [
+                        {
+                            "GISP_url": "https://frp22.ru/zaymy/detail.php?ID=346",
+                            "scenario": "other_act_offline_update_Link",
+                            "llm_exclude": false,
+                            "params": {
+                                "target_url": "",
+                                "is_doc": true,
+                                "target_words": "Порядок предоставления финансовой поддержки"
+                            }
+                        }
+                    ]
                 }
             ]
         },
